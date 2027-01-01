@@ -1,0 +1,22 @@
+# 3dscontext background service (system process, see source/daemon/main.c): make -f Makefile.daemon
+# Produces 3dscontextd.elf; scripts/build-daemon.sh turns it into the .cxi Luma loads.
+.SUFFIXES:
+
+ifeq ($(strip $(DEVKITARM)),)
+$(error "Please set DEVKITARM in your environment. export DEVKITARM=<path to>devkitARM")
+endif
+
+include $(DEVKITARM)/3ds_rules
+
+SRC := source/daemon/main.c source/sysmod.c source/core/config.c source/core/trigger.c
+ARCH := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
+CFLAGS := -g -Wall -Wextra -Wstack-usage=8192 -Werror=stack-usage=8192 -O2 -mword-relocations -ffunction-sections \
+	$(ARCH) -std=gnu11 -D__3DS__ -Isource -Isource/core -I$(CTRULIB)/include
+
+3dscontextd.elf: $(SRC) $(wildcard source/*.h source/core/*.h)
+	$(CC) $(CFLAGS) $(SRC) -specs=3dsx.specs -g $(ARCH) -L$(CTRULIB)/lib -lctru -lm -o $@
+
+clean:
+	rm -f 3dscontextd.elf
+
+.PHONY: clean
