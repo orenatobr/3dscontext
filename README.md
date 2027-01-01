@@ -5,7 +5,7 @@ A context menu for the Nintendo 3DS HOME Menu on Luma3DS. A small service starts
 - **Uninstall**: removes the title the right way for what it is (game or app CIA, NDS forwarder, DSiWare). A forwarder can take the ROM it starts with it.
 - **Move to folder**: lists the folders you made in HOME and moves the title into one (or back to the top level).
 
-Status: **0.3.0, not yet run on a console.** The editing logic is tested on the host against a real console layout. The parts that talk to the system (the service, AM, the launch) are written from the libctru headers and the Luma3DS source and are untested on hardware. See [What is and is not verified](#what-is-and-is-not-verified) and the [hardware test](docs/HARDWARE-TEST.md).
+Status: **0.3.1, not yet run on a console.** The editing logic is tested on the host against a real console layout. The parts that talk to the system (the service, AM, the launch) are written from the libctru headers and the Luma3DS source and are untested on hardware. See [What is and is not verified](#what-is-and-is-not-verified) and the [hardware test](docs/HARDWARE-TEST.md).
 
 ## Why it is not a `.3gx` plugin
 
