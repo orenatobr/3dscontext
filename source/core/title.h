@@ -42,9 +42,10 @@ const char *title_refusal(TitleKind k);
 
 /** Turn the text of a forwarder's path.txt into an SD path ("sdmc:/roms/x.nds"), or return false.
  *
- *  Accepts "sd:/", "sdmc:/" or "/" prefixes. Rejects ".." and control characters, anything that
- *  is not a ROM file by extension, and the folders of the system and of Luma3DS: the text comes
- *  from inside a CIA, so it is never trusted as a location to delete.
+ *  Accepts "sd:/", "sdmc:/" or "/" prefixes. The text comes from inside a CIA, so it is never
+ *  trusted as a place to delete: the file must sit in a folder under /roms, /_nds or /_gba, be a ROM
+ *  by extension, and no component may be "." or "..", end in a dot or a space, or hold a "~"
+ *  (FAT short names such as NINTEN~1 would otherwise reach any folder).
  */
 bool rom_path_clean(const char *raw, size_t len, char *out, size_t cap);
 

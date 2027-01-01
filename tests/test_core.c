@@ -402,7 +402,8 @@ static void test_rom_paths(void)
     rom_ok("sdmc:/roms/gba/Game.GBA", "sdmc:/roms/gba/Game.GBA");
     rom_ok("/roms/nds/a.nds\n", "sdmc:/roms/nds/a.nds");
     rom_ok("  sd:/_nds/x.dsi  ", "sdmc:/_nds/x.dsi");
-    rom_ok("sd:/x.nds", "sdmc:/x.nds");
+    rom_ok("sd:/_gba/x.gba", "sdmc:/_gba/x.gba");
+    rom_ok("sd:/ROMS/Nds/x.nds", "sdmc:/ROMS/Nds/x.nds");
     rom_bad("");
     rom_bad("sd:/");
     rom_bad("roms/x.nds");                    /* relative */
@@ -415,11 +416,24 @@ static void test_rom_paths(void)
     rom_bad("sd:/roms/x");
     rom_bad("sd:/roms.d/x");
     rom_bad("sd:/boot.firm");
-    rom_bad("sd:/luma/payloads/x.nds");
+    rom_bad("sd:/luma/payloads/x.nds");       /* not a ROM folder */
     rom_bad("sd:/Luma/config.nds");
     rom_bad("sd:/Nintendo 3DS/abc/title.nds");
     rom_bad("sd:/3ds/app/app.nds");
     rom_bad("sd:/cias/x.nds");
+    rom_bad("sd:/x.nds");                     /* at the root */
+    rom_bad("sd:/roms/x.nds/");
+    rom_bad("sd:/roms/x.nds/..");
+    rom_bad("sd:/./3ds/a.nds");               /* "." hides the folder from a text match */
+    rom_bad("sd:/roms/./a.nds");
+    rom_bad("sd:/luma./x.nds");               /* trailing dot: FAT drops it */
+    rom_bad("sd:/3ds /x.nds");                /* trailing space: so does it */
+    rom_bad("sd:/NINTEN~1/x.nds");            /* short name of "Nintendo 3DS" */
+    rom_bad("sd:/roms/NDSROM~1.NDS");
+    rom_bad("sd:/roms/sub./a.nds");
+    rom_bad("sd:/roms /a.nds");
+    rom_bad("sd:/_nds_/a.nds");               /* looks like a root but is not one */
+    rom_bad("sd:/rom/a.nds");
     rom_bad("sd:/roms/a\tb.nds");
     rom_bad("sd:/roms/a\\b.nds");
     rom_bad("sd:/roms/a:b.nds");
