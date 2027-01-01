@@ -8,10 +8,15 @@ test_core: test_core.c ../source/core/*.c ../source/core/*.h
 ctx_cli: ../tools/ctx_cli.c ../source/core/homelayout.c ../source/core/smdh.c ../source/core/homelayout.h
 	$(CC) $(CFLAGS) ../tools/ctx_cli.c ../source/core/homelayout.c ../source/core/smdh.c -o $@
 
-.PHONY: test sweep clean
-test: test_core sweep
+.PHONY: test sweep clean daemon-heap
+test: test_core sweep daemon-heap
 	python3 -I test_probe_diff.py
 	./test_core
+
+# The service must never ask for linear memory: the kernel refuses it to a system module and the process panics
+# at start (seen on a console, see source/daemon/main.c).
+daemon-heap:
+	@! grep -n "MEMOP_ALLOC_LINEAR\|linearAlloc\|linearMemAlign" ../source/daemon/*.c ../source/sysmod.c && echo "daemon-heap: no linear allocation in the service"
 
 # The C editor against a layout written by a separate script, every result checked by a separate parser.
 sweep: ctx_cli
