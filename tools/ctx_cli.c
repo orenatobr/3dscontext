@@ -30,11 +30,8 @@ static int spit(const char *dir, const char *name, const uint8_t *b, size_t n)
     return fclose(f) || bad;
 }
 
-int main(int argc, char **argv)
+static int run(int argc, char **argv, uint8_t *l, uint8_t *s)
 {
-    if (argc < 4) { fprintf(stderr, "usage: see the top of tools/ctx_cli.c\n"); return 2; }
-    uint8_t *l = slurp(argv[2], HL_LAUNCHER_SIZE), *s = slurp(argv[3], HL_SAVEDATA_SIZE);
-    if (!l || !s) { fprintf(stderr, "cannot read the layout files (wrong size?)\n"); return 1; }
     if (strcmp(argv[1], "list") == 0) {
         static HlCell top[HL_SLOTS * 2 + HL_FOLDERS], in[HL_SLOTS * 2];
         size_t n = hl_top(l, s, top, sizeof top / sizeof *top);
@@ -59,4 +56,20 @@ int main(int argc, char **argv)
     }
     fprintf(stderr, "unknown command\n");
     return 2;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 4) { fprintf(stderr, "usage: see the top of tools/ctx_cli.c\n"); return 2; }
+    uint8_t *l = slurp(argv[2], HL_LAUNCHER_SIZE), *s = slurp(argv[3], HL_SAVEDATA_SIZE);
+    if (!l || !s) {
+        fprintf(stderr, "cannot read the layout files (wrong size?)\n");
+        free(l);
+        free(s);
+        return 1;
+    }
+    int rc = run(argc, argv, l, s);
+    free(l);
+    free(s);
+    return rc;
 }
