@@ -11,6 +11,7 @@ ctx_cli: ../tools/ctx_cli.c ../source/core/homelayout.c ../source/core/smdh.c ..
 .PHONY: test sweep clean daemon-heap
 test: test_core sweep daemon-heap
 	python3 -I test_probe_diff.py
+	python3 -I test_fb_to_png.py
 	./test_core
 
 # The service must never ask for linear memory: the kernel refuses it to a system module and the process panics

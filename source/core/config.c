@@ -12,7 +12,7 @@ static void trim(char **s)
 
 void config_parse(DaemonConfig *c, const char *text)
 {
-    c->launch = LAUNCH_REBOOT;
+    c->launch = LAUNCH_OVERLAY;
     c->app_mem_limit = DEFAULT_APP_MEM_LIMIT;
     if (!text) return;
     char line[128];
@@ -32,6 +32,7 @@ void config_parse(DaemonConfig *c, const char *text)
         if (strcmp(k, "launch") == 0) {
             if (strcmp(v, "ns") == 0) c->launch = LAUNCH_NS;
             else if (strcmp(v, "reboot") == 0) c->launch = LAUNCH_REBOOT;
+            else if (strcmp(v, "overlay") == 0) c->launch = LAUNCH_OVERLAY;
         } else if (strcmp(k, "app_mem_limit") == 0) {
             char *end;
             unsigned long x = strtoul(v, &end, 0);
