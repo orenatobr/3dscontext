@@ -1,0 +1,38 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  core-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint the shell scripts
+        run: shellcheck -x scripts/*.sh tests/sweep.sh
+      - name: Run the host tests (ASan and UBSan) and the independent layout checks
+        run: make -C tests test
+
+  build-3ds:
+    runs-on: ubuntu-24.04
+    container: devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the app
+        run: make
+      - name: Build the background service
+        run: make -f Makefile.daemon
+      - name: Build the boot launcher
+        run: make -f Makefile.boot
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 3dscontext-build
+          path: |
+            3dscontext.3dsx
+            3dscontext.smdh
+            3dscontext-boot.3dsx
