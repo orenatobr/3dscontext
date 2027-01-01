@@ -1,0 +1,12 @@
+build/
+out/
+*.elf
+*.3dsx
+*.smdh
+*.cia
+*.cxi
+*.map
+*.o
+*.dSYM/
+tests/test_core
+tests/test_flow
