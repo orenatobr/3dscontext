@@ -5,7 +5,15 @@ A context menu for the Nintendo 3DS HOME Menu on Luma3DS. A small service starts
 - **Uninstall**: removes the title the right way for what it is (game or app CIA, NDS forwarder, DSiWare). A forwarder can take the ROM it starts with it.
 - **Move to folder**: lists the folders you made in HOME and moves the title into one (or back to the top level).
 
-Status: **0.3.2, not yet run on a console.** The editing logic is tested on the host against a real console layout. The parts that talk to the system (the service, AM, the launch) are written from the libctru headers and the Luma3DS source and are untested on hardware. See [What is and is not verified](#what-is-and-is-not-verified) and the [hardware test](docs/HARDWARE-TEST.md).
+## Known gaps
+
+Read this before expecting a finished HOME feature.
+
+- **Y does not act on the icon under HOME's cursor.** Y on HOME opens the 3dscontext app (by default the console restarts into it, about ten seconds), and you pick the title again inside it. No public API says which icon HOME's cursor is on. A diagnostic build to find it is in [docs/PROBE.md](docs/PROBE.md) ([issue 3](https://github.com/orenatobr/3dscontext/issues/3)). Until that is done the menu is "the app's menu", not "HOME's menu".
+- **The console side is almost untested.** 0.3.0 crashed at the start of the service on the first run (fixed in 0.3.1 and 0.3.2). Nothing after the service start has been confirmed on a console: the pad read, the "no game loaded" rule, opening the app, uninstall per kind, the move and the restart. The host tests cover the editing logic only ([issue 5](https://github.com/orenatobr/3dscontext/issues/5)).
+- **The "no game loaded" rule is a guess.** It assumes HOME does not use the application memory region and that 4 MiB is a safe limit. The service logs the number it sees, and `app_mem_limit` in `config.ini` changes the limit.
+
+Status: **0.3.2.** The editing logic is tested on the host against a real console layout. The parts that talk to the system (the service, AM, the launch) are written from the libctru headers and the Luma3DS source and are untested on hardware. See [What is and is not verified](#what-is-and-is-not-verified) and the [hardware test](docs/HARDWARE-TEST.md).
 
 ## Why it is not a `.3gx` plugin
 
