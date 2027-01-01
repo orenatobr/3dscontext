@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "amio.h"
 #include "core/homelayout.h"
@@ -47,6 +48,7 @@ typedef struct {
 typedef struct {
     State state, after_error;
     bool quit, dirty;
+    bool restart_pending; /* the layout on the card is newer than what HOME holds: leaving the app restarts the console */
     char msg[256], detail[200], backup[96];
 
     const Region *region;
@@ -354,6 +356,7 @@ static void do_move(App *a, int folder)
     item_name(a, it, name, sizeof name);
     snprintf(where, sizeof where, "%s", folder < 0 ? "the top level" : folder_name(a, folder));
     if (!apply_layout(a, a->new_l, a->new_s)) return;
+    a->restart_pending = true;
     build_view(a);
     snprintf(a->msg, sizeof a->msg, "Moved %s to %s. HOME has to restart to show it.", name, where);
     a->state = ST_RESTART;
@@ -461,6 +464,18 @@ static void open_confirm(App *a)
 
 /* ---- update -------------------------------------------------------------------------- */
 
+/* Leave the app. After a move HOME would write its old copy of the layout back when it resumes, so leaving
+ * means restarting the console instead: the change is never undone by leaving "for later". */
+static void leave(App *a)
+{
+    if (a->restart_pending) {
+        start_reboot(a);
+        return;
+    }
+    if (a->dirty) aptSetHomeAllowed(true);
+    a->quit = true;
+}
+
 static void move_sel(App *a, int d)
 {
     if (!a->nitems) return;
@@ -500,14 +515,10 @@ static void update_browse(App *a, u32 down, const touchPosition *t)
             a->sel = a->back_sel;
             build_view(a);
         } else {
-            if (a->dirty) aptSetHomeAllowed(true);
-            a->quit = true;
+            leave(a);
         }
     }
-    if (down & KEY_START) {
-        if (a->dirty) aptSetHomeAllowed(true);
-        a->quit = true;
-    }
+    if (down & KEY_START) leave(a);
 }
 
 static void update_menu(App *a, u32 down, const touchPosition *t)
@@ -580,6 +591,7 @@ static void update(App *a, u32 down, const touchPosition *t)
     case ST_REBOOT:
         if (osGetTime() - a->reboot_at > 6000) {
             snprintf(a->msg, sizeof a->msg, "The restart request was not accepted (0x%08lX). Restart the console by hand (power menu) to show the change.", (unsigned long)a->reboot_rc);
+            a->restart_pending = false; /* nothing more to do from here: let the app be left, HOME unlocked */
             a->after_error = ST_BROWSE;
             a->state = ST_ERROR;
         }
@@ -771,7 +783,7 @@ static void draw(App *a)
     case ST_CONFIRM: draw_confirm(a); break;
     case ST_WORK: draw_message(a, "Working", COL_FG, "Please wait. Do not turn the console off."); break;
     case ST_DONE: draw_message(a, "Done", COL_ACCENT, "A / B: continue"); break;
-    case ST_RESTART: draw_message(a, "Restart needed", COL_WARN, "A: restart now   B: later (HOME may undo the change)"); break;
+    case ST_RESTART: draw_message(a, "Restart needed", COL_WARN, "A: restart now   B: later (it restarts when you leave)"); break;
     case ST_REBOOT: snprintf(a->msg, sizeof a->msg, "Restarting the console..."); draw_message(a, "Restarting", COL_FG, ""); break;
     case ST_ERROR: draw_message(a, "Notice", COL_DANGER, a->after_error == ST_ERROR ? "A / B: exit" : "A / B: continue"); break;
     }
@@ -780,6 +792,8 @@ static void draw(App *a)
 int main(void)
 {
     App *a = &g_app;
+    mkdir("sdmc:/3ds", 0777); /* the service keeps its log and heartbeat here; a fresh SD card has neither folder */
+    mkdir("sdmc:/3ds/3dscontext", 0777);
     if (!ui_init()) return 1;
     a->region = region_detect();
     a->state = ST_LOADING;

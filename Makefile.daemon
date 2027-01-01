@@ -1,5 +1,7 @@
 # 3dscontext background service (system process, see source/daemon/main.c): make -f Makefile.daemon
 # Produces 3dscontextd.elf; scripts/build-daemon.sh turns it into the .cxi Luma loads.
+# `make -f Makefile.daemon probe` also builds 3dscontextd-probe.elf, the diagnostic build that dumps HOME's memory
+# (docs/PROBE.md). It is a separate file because it needs kernel debug rights the released service does not ask for.
 .SUFFIXES:
 
 ifeq ($(strip $(DEVKITARM)),)
@@ -16,7 +18,12 @@ CFLAGS := -g -Wall -Wextra -Wstack-usage=8192 -Werror=stack-usage=8192 -O2 -mwor
 3dscontextd.elf: $(SRC) $(wildcard source/*.h source/core/*.h)
 	$(CC) $(CFLAGS) $(SRC) -specs=3dsx.specs -g $(ARCH) -L$(CTRULIB)/lib -lctru -lm -o $@
 
-clean:
-	rm -f 3dscontextd.elf
+probe: 3dscontextd-probe.elf
 
-.PHONY: clean
+3dscontextd-probe.elf: $(SRC) source/daemon/probe.c source/core/probe.c $(wildcard source/*.h source/core/*.h source/daemon/*.h)
+	$(CC) $(CFLAGS) -DCTX_PROBE $(SRC) source/daemon/probe.c source/core/probe.c -specs=3dsx.specs -g $(ARCH) -L$(CTRULIB)/lib -lctru -lm -o $@
+
+clean:
+	rm -f 3dscontextd.elf 3dscontextd-probe.elf
+
+.PHONY: clean probe

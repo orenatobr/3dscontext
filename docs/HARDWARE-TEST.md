@@ -44,7 +44,7 @@ launch reboot rc=0x00000000
 ## 4. Move
 
 1. In the app, open a folder's neighbour, select a title at the top level, press **Y**, **Move to folder**, choose a folder, **A**.
-2. Choose **A: restart now**. After HOME is back, the title is in the folder.
+2. Choose **A: restart now**. After HOME is back, the title is in the folder. **B: later** keeps you in the app, and leaving it (START, or B at the top level) restarts the console then, so the change is never lost.
 3. `sd:/3ds/3dscontext/backup/<date>/` holds the layout from before. Copy both files back with a save manager to undo.
 
 ## 5. Uninstall

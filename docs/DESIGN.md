@@ -58,4 +58,5 @@ if (!res && ((u32)((titleId >> 0x20) & 0xFFFFFFEDULL) == 0x00040000)) { ... PLGL
 - Everything that talks to the system is untested on a console. The checklist is in [HARDWARE-TEST.md](HARDWARE-TEST.md).
 - DSiWare may not appear in `AM_GetTitleList(NAND)` on every firmware. If it does not, the screen says the title is not installed and nothing is removed.
 - The 60 titles per folder limit is HOME's, taken from the file format (60 folders, the largest folder on the reference console holds 42).
-- Reading the cursor of HOME would make Y act on the icon under it. It needs a per-firmware study of HOME's memory.
+- Reading the cursor of HOME would make Y act on the icon under it. It needs the address of that value in HOME's memory on each firmware. The diagnostic build in [PROBE.md](PROBE.md) dumps HOME's memory so it can be found offline. It is a separate `.cxi` because it needs debug system calls and the force debug flag, which the released service does not ask for.
+- After a move the app keeps `restart_pending` and leaving restarts the console, because HOME writes its own copy of the layout back when it resumes.
