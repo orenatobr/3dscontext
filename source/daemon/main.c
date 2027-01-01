@@ -12,11 +12,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "../core/config.h"
 #include "../core/title.h"
 #include "../core/trigger.h"
 #include "../sysmod.h"
+#ifdef CTX_PROBE
+#include "../core/probe.h"
+#include "probe.h"
+#endif
 
 #define SRV_NOTIFY_TERMINATE 0x100
 #define POLL_NS (33ULL * 1000 * 1000)
@@ -124,6 +129,8 @@ static Result open_app(LaunchMode mode)
 
 int main(void)
 {
+    mkdir("sdmc:/3ds", 0777); /* the log and the heartbeat live here; a fresh SD card has neither folder */
+    mkdir("sdmc:/3ds/3dscontext", 0777);
     if (daemon_alive()) return 0; /* another copy is already running */
     log_line("service started (hid=%d)", g_hid);
     if (!g_hid) return 1;
@@ -163,6 +170,14 @@ int main(void)
         uint32_t used = osGetMemRegionUsed(MEMREGION_APPLICATION);
         bool idle = trigger_idle(used, cfg.app_mem_limit);
         if ((held & KEY_BIT_Y) && !(prev & KEY_BIT_Y)) log_line("Y pressed: held=0x%03lX app_mem=%lu idle=%d", (unsigned long)held, (unsigned long)used, idle);
+#ifdef CTX_PROBE
+        if (probe_chord(prev, held) && idle) {
+            char path[96] = "";
+            uint32_t bytes = 0;
+            int prc = probe_dump_home(path, sizeof path, &bytes);
+            log_line("probe dump rc=0x%08lX bytes=%lu file=%s", (unsigned long)prc, (unsigned long)bytes, path);
+        }
+#endif
         prev = held;
         if (trigger_step(&trig, held, idle, now)) {
             log_line("opening the app");

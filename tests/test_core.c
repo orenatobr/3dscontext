@@ -6,6 +6,7 @@
 
 #include "config.h"
 #include "homelayout.h"
+#include "probe.h"
 #include "smdh.h"
 #include "store.h"
 #include "title.h"
@@ -539,6 +540,21 @@ static void test_config(void)
     CHECK(c.launch == LAUNCH_REBOOT);
 }
 
+static void test_probe(void)
+{
+    CHECK(probe_is_home(0x0004003000009802ULL) && probe_is_home(0x0004003000008F02ULL) && probe_is_home(0x0004003000008202ULL));
+    CHECK(probe_is_home(0x000400300000A102ULL) && probe_is_home(0x000400300000A902ULL) && probe_is_home(0x000400300000B102ULL));
+    CHECK(!probe_is_home(0x0004003000008F03ULL) && !probe_is_home(0x0004001000021000ULL) && !probe_is_home(0) && !probe_is_home(CTX_APP_TID));
+    CHECK(probe_region_wanted(5, 3) && probe_region_wanted(3, 3)); /* private and static data */
+    CHECK(!probe_region_wanted(4, 5) && !probe_region_wanted(5, 1) && !probe_region_wanted(5, 7)); /* code, read only, executable */
+    CHECK(!probe_region_wanted(0, 3) && !probe_region_wanted(2, 3) && !probe_region_wanted(6, 3) && !probe_region_wanted(1, 3)); /* free, I/O, shared, reserved */
+    const uint32_t L = 1u << 9, R = 1u << 8, Y = 1u << 11;
+    CHECK(probe_chord(L | R, L | R | Y) && probe_chord(0, L | R | Y)); /* completed now */
+    CHECK(!probe_chord(L | R | Y, L | R | Y)); /* still held: no repeat */
+    CHECK(!probe_chord(0, Y) && !probe_chord(L | R, L | R) && !probe_chord(0, L | R | Y | 1u)); /* an extra key spoils it */
+    CHECK(!probe_chord(L | R | Y, 0));
+}
+
 /* ---- names ----------------------------------------------------------------------------- */
 
 static void test_names(void)
@@ -660,6 +676,7 @@ int main(void)
     test_uninstall_plan();
     test_trigger();
     test_config();
+    test_probe();
     test_names();
     test_store();
     printf("%d checks, %d failed\n", g_checks, g_failed);

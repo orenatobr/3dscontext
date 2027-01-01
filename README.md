@@ -19,7 +19,7 @@ So the menu is split in two:
 | `3dscontext` | CIA app | Shows the HOME layout with its icons, and the context menu for the selected title. |
 | `3dscontext-boot.3dsx` | Luma autoboot launcher | Starts the service on every boot. |
 
-**The one thing that differs from a real HOME menu:** no public API tells a background process which icon HOME's cursor is on. The service opens the app on Y, and you pick the title again inside it. That is one extra move of the D-pad, and it keeps the feature independent of the firmware version.
+**The one thing that differs from a real HOME menu:** no public API tells a background process which icon HOME's cursor is on. The service opens the app on Y, and you pick the title again inside it. That is one extra move of the D-pad, and it keeps the feature independent of the firmware version. Making Y act on the icon under the cursor needs the address of that value in HOME's memory on your firmware; [docs/PROBE.md](docs/PROBE.md) is a diagnostic build that finds it ([issue 3](https://github.com/orenatobr/3dscontext/issues/3)).
 
 ## Install
 
@@ -69,7 +69,7 @@ The path a forwarder carries comes from inside a CIA, so it is never trusted. It
 
 ### Move to folder
 
-Folders are the ones you made in HOME. The title goes last in the folder. Moving the last title out of a folder removes the folder, as HOME does. Before writing, the app saves `Launcher.dat` and `SaveData.dat` to `sd:/3ds/3dscontext/backup/<date>/`, writes only the bytes that changed, reads them back, and puts the originals back if anything differs. HOME writes its own copy of the layout when it resumes, so the app then offers to restart the console.
+Folders are the ones you made in HOME. The title goes last in the folder. Moving the last title out of a folder removes the folder, as HOME does. Before writing, the app saves `Launcher.dat` and `SaveData.dat` to `sd:/3ds/3dscontext/backup/<date>/`, writes only the bytes that changed, reads them back, and puts the originals back if anything differs. HOME writes its own copy of the layout when it resumes, so the app then offers to restart the console, and leaving the app afterwards restarts it too (START, or B at the top level), so the change cannot be undone by leaving "for later".
 
 To undo a move by hand, copy the two files of a backup folder over the live ones with a save manager.
 
@@ -112,7 +112,7 @@ That produces `3dscontext.3dsx`, `3dscontext.elf`, `3dscontextd.elf` and `3dscon
 
 ```sh
 ./scripts/build-cia.sh        # out/3dscontext-<region>.cia for every region (or name some: EUR USA)
-./scripts/build-daemon.sh     # out/0004013000F7E502.cxi
+./scripts/build-daemon.sh     # out/0004013000F7E502.cxi (and the diagnostic -probe.cxi when `make -f Makefile.daemon probe` was run)
 ```
 
 `bannertool` has no macOS binary. Build it from source, and replace `u8 pad[padLength] = {0};` in `source/3ds/lz11.cpp` with a `memset` (a variable length array cannot take an initializer).

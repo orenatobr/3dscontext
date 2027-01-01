@@ -10,6 +10,7 @@ ctx_cli: ../tools/ctx_cli.c ../source/core/homelayout.c ../source/core/smdh.c ..
 
 .PHONY: test sweep clean
 test: test_core sweep
+	python3 -I test_probe_diff.py
 	./test_core
 
 # The C editor against a layout written by a separate script, every result checked by a separate parser.
