@@ -3,7 +3,7 @@
  *
  * Luma loads it from sdmc:/luma/sysmodules/0004013000F7E502.cxi when something launches that title
  * (the app and the boot launcher do; needs "Enable loading external FIRMs and modules"). No
- * screen, no APT: it reads the pad, checks that no application is loaded and starts the app.
+ * screen, no APT, no hid service: it reads the pad register, checks that no application is loaded and starts the app.
  *
  * Nothing here has run on a console yet. Every decision goes to sdmc:/3ds/3dscontext/daemon.log.
  */
@@ -24,6 +24,7 @@
 #endif
 
 #define SRV_NOTIFY_TERMINATE 0x100
+#define PAD_REGISTER 0x1EC46000 /* the pad, in the memory mapped I/O range the exheader maps (as Plug-n-play and Rosalina read it) */
 #define POLL_NS (33ULL * 1000 * 1000)
 #define UNIX_EPOCH_MS 2208988800000LL
 #define LOG_MAX 65536
@@ -33,7 +34,7 @@
 /* A system process has no application memory to split, so take a fixed, small heap. No linear heap: the
  * kernel refuses a linear allocation to this kind of process, and the first version of this function
  * panicked on it (Luma crash dump: svcBreak from the linear allocation, at the start of the process).
- * Nothing here needs linear memory: hid, fs, ns and srv use their own shared blocks. */
+ * Nothing here needs linear memory: fs, ns and srv use their own shared blocks. */
 void __system_allocateHeaps(void)
 {
     extern char *fake_heap_start, *fake_heap_end;
@@ -50,19 +51,15 @@ void __system_allocateHeaps(void)
     fake_heap_end = fake_heap_start + __ctru_heap_size;
 }
 
-static bool g_hid;
-
 void __appInit(void)
 {
     srvInit();
     fsInit();
     archiveMountSdmc();
-    g_hid = R_SUCCEEDED(hidInit());
 }
 
 void __appExit(void)
 {
-    if (g_hid) hidExit();
     archiveUnmountAll();
     fsExit();
     srvExit();
@@ -133,8 +130,7 @@ int main(void)
     mkdir("sdmc:/3ds", 0777); /* the log and the heartbeat live here; a fresh SD card has neither folder */
     mkdir("sdmc:/3ds/3dscontext", 0777);
     if (daemon_alive()) return 0; /* another copy is already running */
-    log_line("service started (hid=%d)", g_hid);
-    if (!g_hid) return 1;
+    log_line("service started");
 
     Handle notify = 0;
     if (R_FAILED(srvEnableNotification(&notify))) notify = 0;
@@ -166,8 +162,7 @@ int main(void)
             next_cfg = now + CONFIG_EVERY_MS;
         }
 
-        hidScanInput();
-        uint32_t held = hidKeysHeld() & 0xFFF; /* the buttons only: no touch, no circle pad */
+        uint32_t held = pad_from_io(*(volatile uint32_t *)PAD_REGISTER);
         uint32_t used = osGetMemRegionUsed(MEMREGION_APPLICATION);
         bool idle = trigger_idle(used, cfg.app_mem_limit);
         if ((held & KEY_BIT_Y) && !(prev & KEY_BIT_Y)) log_line("Y pressed: held=0x%03lX app_mem=%lu idle=%d", (unsigned long)held, (unsigned long)used, idle);

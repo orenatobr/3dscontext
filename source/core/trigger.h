@@ -26,6 +26,10 @@ typedef struct {
  */
 bool trigger_step(Trigger *t, uint32_t held, bool idle, int64_t now_ms);
 
+/** The buttons held, from the raw word of the HID pad register (0x1EC46000): the register reads 0 for a
+ *  pressed key, and bits 0..11 are A, B, Select, Start, Right, Left, Up, Down, R, L, X, Y. */
+uint32_t pad_from_io(uint32_t raw);
+
 /** True when the memory used by the application region says no application is loaded. */
 bool trigger_idle(uint32_t app_region_used, uint32_t limit);
 

@@ -19,3 +19,5 @@ bool heartbeat_fresh(int64_t heartbeat_ms, int64_t now_ms, int64_t uptime_ms)
     if (heartbeat_ms <= 0 || age < -5000 || age > HEARTBEAT_MAX_MS) return false; /* a few seconds of clock skew are fine */
     return age <= uptime_ms + 5000; /* written before this boot: the service died with it */
 }
+
+uint32_t pad_from_io(uint32_t raw) { return (raw ^ 0xFFF) & 0xFFF; }
