@@ -67,6 +67,7 @@ static int64_t now_ms(void) { return (int64_t)osGetTime() - UNIX_EPOCH_MS; }
 static void log_line(const char *fmt, ...)
 {
     FILE *f = fopen(DAEMON_LOG_PATH, "a");
+    if (f) fseek(f, 0, SEEK_END); /* ftell of an append stream says 0 until something is written */
     if (f && ftell(f) > LOG_MAX) { /* keep the newest part only: start over */
         fclose(f);
         f = fopen(DAEMON_LOG_PATH, "w");
@@ -133,7 +134,8 @@ int main(void)
 
     DaemonConfig cfg;
     load_config(&cfg);
-    log_line("config launch=%s app_mem_limit=%lu", cfg.launch == LAUNCH_NS ? "ns" : "reboot", (unsigned long)cfg.app_mem_limit);
+    log_line("config launch=%s app_mem_limit=%lu, application memory in use now: %lu", cfg.launch == LAUNCH_NS ? "ns" : "reboot",
+             (unsigned long)cfg.app_mem_limit, (unsigned long)osGetMemRegionUsed(MEMREGION_APPLICATION));
     Trigger trig = {0};
     uint32_t prev = 0;
     int64_t next_hb = 0, next_cfg = now_ms() + CONFIG_EVERY_MS;

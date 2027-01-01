@@ -161,9 +161,15 @@ bool backup_dir_new(char *out, size_t cap)
     struct tm *t = localtime(&now);
     char stamp[32];
     strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", t);
-    snprintf(out, cap, ROOT "/backup/%s", stamp);
-    mkdirs(out);
-    return sd_exists(out);
+    for (int n = 0; n < 100; n++) { /* two writes in one second must not share a folder: the second would overwrite the originals */
+        if (n) snprintf(out, cap, ROOT "/backup/%s-%d", stamp, n);
+        else snprintf(out, cap, ROOT "/backup/%s", stamp);
+        if (!sd_exists(out)) {
+            mkdirs(out);
+            return sd_exists(out);
+        }
+    }
+    return false;
 }
 
 bool backup_dir_latest(char *out, size_t cap)
