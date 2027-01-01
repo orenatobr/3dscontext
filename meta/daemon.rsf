@@ -93,9 +93,11 @@ AccessControlInfo:
     Break: 0x3C
     OutputDebugString: 0x3D
 
+  IORegisterMapping:
+    - 0x1EC00000 - 0x1ECFFFFF # the pad register, read directly (same range Plug-n-play maps)
+
   ServiceAccessControl:
     - fs:USER
-    - hid:USER # the pad
     - ns:s # start the app
 
   FileSystemAccess:
@@ -108,5 +110,4 @@ SystemControlInfo:
   RemasterVersion: 0
   StackSize: 0x10000
   Dependency:
-    hid: 0x0004013000001d02
     ns: 0x0004013000008002

@@ -14,7 +14,7 @@ Have the console's FTP server open (ftpd) so the log can be read from a computer
 | The HOME grid with icons and folders | "Could not open the HOME Menu saves": the CIA is for another region. The message names the region to install. |
 | Top screen: *Background service: started* | *not installed*: the `.cxi` is not in `sd:/luma/sysmodules/`. *could not start*: the error code is in `daemon.log` (nothing is written if the service never ran) and on the screen. Luma's "Enable loading external FIRMs and modules" must be on. |
 
-3. Look at `sd:/3ds/3dscontext/daemon.log`. It should say `service started (hid=1)` and a `config` line that ends with the application memory in use right now. **This number is the gate of the whole feature**: the service assumes HOME does not live in the application memory region, so with no game loaded it should be small (far below `app_mem_limit`). If it is large, Y can never fire and the check has to change. `daemon.status` holds `hb=<time>` and is rewritten every minute.
+3. Look at `sd:/3ds/3dscontext/daemon.log`. It should say `service started` and a `config` line that ends with the application memory in use right now. **This number is the gate of the whole feature**: the service assumes HOME does not live in the application memory region, so with no game loaded it should be small (far below `app_mem_limit`). If it is large, Y can never fire and the check has to change. `daemon.status` holds `hb=<time>` and is rewritten every minute.
 
 ## 2. Y on HOME
 

@@ -512,6 +512,10 @@ static void test_trigger(void)
     CHECK(!trigger_step(&w, KEY_BIT_Y, false, 0));
     CHECK(!trigger_step(&w, KEY_BIT_Y, true, 100));          /* Y was already down when the game closed: no surprise menu */
     CHECK(trigger_idle(0, 100) && trigger_idle(100, 100) && !trigger_idle(101, 100));
+    CHECK(pad_from_io(0xFFFFFFFF) == 0 && pad_from_io(0) == 0xFFF); /* nothing pressed reads all ones */
+    CHECK(pad_from_io(~KEY_BIT_Y) == KEY_BIT_Y && pad_from_io(0xFFFFF7FF) == KEY_BIT_Y); /* Y is bit 11 */
+    CHECK(pad_from_io(0xFFFFFFFF & ~(1u << 0)) == 1u); /* A */
+    CHECK(pad_from_io(0xFFFFF000 | 0x0FFE) == 1u && pad_from_io(0xABCDE000 | 0xFFF) == 0); /* the bits above 11 are never keys */
     int64_t long_up = 3600 * 1000;
     CHECK(heartbeat_fresh(1000000, 1000000, long_up) && heartbeat_fresh(1000000, 1000000 + HEARTBEAT_MAX_MS, long_up));
     CHECK(!heartbeat_fresh(1000000, 1000001 + HEARTBEAT_MAX_MS, long_up) && !heartbeat_fresh(0, 5, long_up) && !heartbeat_fresh(-1, 5, long_up));

@@ -74,4 +74,4 @@ An ntr-forwarder style CIA has product code `CTR-H-…` and one RomFS file, `/pa
 
 ## Exheader rights
 
-`meta/app.rsf.in` is filled in per region by `scripts/build-cia.sh`. It declares the region's extdata as the app's own extdata so it can be written, the region's system save, and the file system access bits of the HOME Menu and system tools. It lists `am:net` (titles), `ns:s` (start the service), `ptm:sysm` (restart) and `hid:USER`. `meta/daemon.rsf` gives the service `fs:USER`, `hid:USER` and `ns:s`, and nothing else.
+`meta/app.rsf.in` is filled in per region by `scripts/build-cia.sh`. It declares the region's extdata as the app's own extdata so it can be written, the region's system save, and the file system access bits of the HOME Menu and system tools. It lists `am:net` (titles), `ns:s` (start the service), `ptm:sysm` (restart) and `hid:USER`. `meta/daemon.rsf` gives the service `fs:USER` and `ns:s`, and maps the I/O range `0x1EC00000-0x1ECFFFFF` so it can read the pad register `0x1EC46000` directly, as Plug-n-play does (no `hid` service).

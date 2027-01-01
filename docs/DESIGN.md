@@ -17,7 +17,7 @@ if (!res && ((u32)((titleId >> 0x20) & 0xFFFFFFEDULL) == 0x00040000)) { ... PLGL
 
 ```
  boot ──autoboot──▶ 3dscontext-boot.3dsx ──ns:s──▶ 3dscontextd (system module, always on)
-                                                       │ polls hid every 33 ms
+                                                       │ reads the pad register every 33 ms
                        Y alone, no game loaded         ▼
  HOME ────────────────────────────────────────▶ NS: launch or reboot into 3dscontext (CIA)
                                                        │ shows the layout, Y on a title
@@ -28,6 +28,8 @@ if (!res && ((u32)((titleId >> 0x20) & 0xFFFFFFEDULL) == 0x00040000)) { ... PLGL
 ## Decisions
 
 **The service does not know which icon HOME's cursor is on.** HOME keeps that in its own memory, in a layout that differs per firmware. Reading it would be the fragile part of the whole project. The app shows the same grid and folders, so choosing the icon again costs a couple of D-pad presses, and nothing breaks when Nintendo updates HOME.
+
+**The pad is read from its register, not through the `hid` service.** Plug-n-play, which runs on hardware, does the same: the exheader maps `0x1EC00000-0x1ECFFFFF` and the service reads `0x1EC46000`, where a cleared bit is a pressed key. It removes a service session, a shared memory block and the code that sets them up, none of which a system module needs to get a button.
 
 **"No game loaded" is the gate, not "HOME is on screen".** The service reads the memory used in the application region (`osGetMemRegionUsed`). With no application loaded (a suspended game still holds its memory) Y belongs to HOME. This keeps Y working in every game. It needs no APT session, which a system module cannot hold. It also fires in System Settings and the like, because those are applets; the cost is a menu that opens on a Y press there. The threshold is a guess (4 MiB) and is logged on every Y press, and `app_mem_limit` in `config.ini` overrides it.
 
