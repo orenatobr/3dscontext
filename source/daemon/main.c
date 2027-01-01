@@ -30,7 +30,10 @@
 #define HEARTBEAT_EVERY_MS 60000
 #define CONFIG_EVERY_MS 30000
 
-/* A system process has no application memory to split, so take a fixed, small heap. */
+/* A system process has no application memory to split, so take a fixed, small heap. No linear heap: the
+ * kernel refuses a linear allocation to this kind of process, and the first version of this function
+ * panicked on it (Luma crash dump: svcBreak from the linear allocation, at the start of the process).
+ * Nothing here needs linear memory: hid, fs, ns and srv use their own shared blocks. */
 void __system_allocateHeaps(void)
 {
     extern char *fake_heap_start, *fake_heap_end;
@@ -38,12 +41,10 @@ void __system_allocateHeaps(void)
     u32 tmp = 0;
 
     __ctru_heap_size = 0x40000;
-    __ctru_linear_heap_size = 0x1000;
     __ctru_heap = 0x08000000;
+    __ctru_linear_heap = 0;
+    __ctru_linear_heap_size = 0;
     if (R_FAILED(svcControlMemory(&tmp, __ctru_heap, 0, __ctru_heap_size, MEMOP_ALLOC, MEMPERM_READ | MEMPERM_WRITE)))
-        svcBreak(USERBREAK_PANIC);
-    if (R_FAILED(svcControlMemory(&__ctru_linear_heap, 0, 0, __ctru_linear_heap_size, MEMOP_ALLOC_LINEAR,
-                                  MEMPERM_READ | MEMPERM_WRITE)))
         svcBreak(USERBREAK_PANIC);
     fake_heap_start = (char *)__ctru_heap;
     fake_heap_end = fake_heap_start + __ctru_heap_size;
