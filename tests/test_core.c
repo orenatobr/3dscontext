@@ -481,12 +481,12 @@ static void test_uninstall_plan(void)
     CHECK(!uninstall_plan(&p, TK_CIA, 0x0004000000999900ULL, SD, N(SD), NAND, N(NAND), false)); /* not installed */
     CHECK(uninstall_plan(&p, TK_CIA, 0x00040000000D1A00ULL, NULL, 0, NAND, 0, false) == false);
 
-    uint64_t many[40];
-    for (int i = 0; i < 40; i++) many[i] = 0x0004008C000D1A00ULL + (uint64_t)i;
-    uint64_t sd2[41];
+    static uint64_t sd2[1 + 2 * UN_MAX_STEPS];
     sd2[0] = 0x00040000000D1A00ULL;
-    memcpy(sd2 + 1, many, sizeof many);
-    CHECK(uninstall_plan(&p, TK_CIA, sd2[0], sd2, 41, NAND, 0, false) && p.n == UN_MAX_STEPS); /* capped, never overrun */
+    for (int i = 0; i < 40; i++) sd2[1 + i] = 0x0004008C000D1A00ULL + (uint64_t)i;
+    CHECK(uninstall_plan(&p, TK_CIA, sd2[0], sd2, 41, NAND, 0, false) && p.n == 41 && p.extras == 40); /* a game with many add-ons is removed whole */
+    for (int i = 0; i < 2 * UN_MAX_STEPS; i++) sd2[1 + i] = 0x0004008C000D1A00ULL + (uint64_t)i;
+    CHECK(uninstall_plan(&p, TK_CIA, sd2[0], sd2, 1 + 2 * UN_MAX_STEPS, NAND, 0, false) && p.n == UN_MAX_STEPS); /* capped, never overrun */
 }
 
 /* ---- trigger and config ---------------------------------------------------------------- */
@@ -532,7 +532,11 @@ static void test_config(void)
     config_parse(&c, NULL);
     CHECK(c.launch == LAUNCH_OVERLAY && c.app_mem_limit == DEFAULT_APP_MEM_LIMIT);
     config_parse(&c, "launch = overlay\n");
-    CHECK(c.launch == LAUNCH_OVERLAY);
+    CHECK(c.launch == LAUNCH_OVERLAY && c.shots);
+    config_parse(&c, "launch = panel\nshots = 0\n");
+    CHECK(c.launch == LAUNCH_PANEL && !c.shots);
+    config_parse(&c, "shots = maybe\n");
+    CHECK(c.shots);
     config_parse(&c, "# comment\nlaunch = ns\napp_mem_limit = 0x200000\n");
     CHECK(c.launch == LAUNCH_NS && c.app_mem_limit == 0x200000);
     config_parse(&c, "launch=reboot\r\napp_mem_limit=1048576\r\n");
@@ -806,6 +810,8 @@ static void test_ovmenu_uninstall(void)
     ovmenu_message(&m, "Moved it. HOME has to restart.", true);
     CHECK(om_press(&m, OMK_A).kind == OMA_RESTART);
     ovmenu_message(&m, "Moved it. HOME has to restart.", true);
+    CHECK(om_press(&m, OMK_B).kind == OMA_RESTART && m.screen == OMS_MESSAGE); /* no "later": both keys restart */
+    ovmenu_message(&m, "Done.", false);
     CHECK(om_press(&m, OMK_B).kind == OMA_NONE && m.screen == OMS_LIST);
 }
 

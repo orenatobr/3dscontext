@@ -153,10 +153,10 @@ OmAction ovmenu_key(OvMenu *m, uint32_t k)
         else if (k & OMK_A) return (OmAction){.kind = OMA_UNINSTALL, .tid = m->tid, .ticket = m->opt_ticket, .rom = m->opt_rom && m->det.rom[0]};
         return act(OMA_NONE);
     case OMS_MESSAGE:
-        if (k & OMK_A) return m->msg_restart ? act(OMA_RESTART) : (m->screen = OMS_LIST, act(OMA_NONE));
-        if (k & OMK_B) {
+        if (k & (OMK_A | OMK_B)) {
+            /* A restart message has no "later": HOME would write its old layout back over the change. */
+            if (m->msg_restart) return act(OMA_RESTART);
             m->screen = OMS_LIST;
-            if (m->msg_restart) m->msg_restart = false;
         }
         return act(OMA_NONE);
     }
@@ -316,7 +316,7 @@ void ovmenu_draw(const OvMenu *m, const Fb *fb)
     case OMS_MESSAGE:
         header(m, fb, NULL);
         text_wrap(fb, 16, 40, m->msg, CHARS - 2, FG, 10);
-        footer(fb, m->msg_restart ? "A: restart now  B: later" : "A or B: continue");
+        footer(fb, m->msg_restart ? "A or B: restart now" : "A or B: continue");
         break;
     }
 }

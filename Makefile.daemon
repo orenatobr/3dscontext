@@ -10,7 +10,9 @@ endif
 
 include $(DEVKITARM)/3ds_rules
 
-SRC := source/daemon/main.c source/daemon/overlay.c source/sysmod.c source/core/config.c source/core/trigger.c source/core/fb.c source/core/probe.c
+SRC := source/daemon/main.c source/daemon/overlay.c source/daemon/menu.c source/daemon/home.c source/sysmod.c source/amio.c source/fsio.c source/region.c \
+	source/core/config.c source/core/trigger.c source/core/fb.c source/core/probe.c source/core/ovmenu.c source/core/homelayout.c source/core/smdh.c \
+	source/core/store.c source/core/title.c
 ARCH := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 CFLAGS := -g -Wall -Wextra -Wstack-usage=8192 -Werror=stack-usage=8192 -O2 -mword-relocations -ffunction-sections \
 	$(ARCH) -std=gnu11 -D__3DS__ -Isource -Isource/core -I$(CTRULIB)/include

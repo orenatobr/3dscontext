@@ -4,14 +4,17 @@ Nothing in the service or the system calls has run on a console yet. This is the
 
 Have the console's FTP server open (ftpd) so the log can be read from a computer, and keep the SD card backed up.
 
-## 0. The overlay test (0.4.0)
+## 0. The menu on HOME (0.5.0)
 
-With `launch = overlay` (the default) the service draws a test panel on HOME itself. It proves the pieces the real menu needs.
+With `launch = overlay` (the default) the service draws the menu on HOME itself. To check only the drawing first, set `launch = panel` in `sd:/3ds/3dscontext/config.ini`: it draws a test panel and nothing else.
 
-1. Copy `0004013000F7E502.cxi` to `sd:/luma/sysmodules/`, open 3dscontext once so the service starts, leave with START.
+1. Copy the service for your region (`0004013000F7E502-EUR.cxi` for Europe) to `sd:/luma/sysmodules/` renamed to `0004013000F7E502.cxi`, open 3dscontext once so the service starts, leave with START.
 2. On HOME, nothing suspended, press **Y** (or **L + R + Y** if Y does nothing).
-3. A panel "3dscontext overlay test" should appear over the bottom screen with HOME still visible around it and paused. **B** or **Y** closes it and HOME goes on as if nothing happened.
-4. Read `daemon.log`: `overlay open rc=0 ...` (the registers it found), `overlay screenshot saved`, `overlay panel drawn`, `overlay closed`. Send it, and the files in `sd:/3ds/3dscontext/shot/`.
+3. The menu should cover the bottom screen: a list of what HOME shows, with your folders marked `+`. `B` or START closes it and HOME goes on as if nothing happened. (With `launch = panel` you get a small panel instead; **B** or **Y** closes it.)
+4. Open a folder with **A**, press **B** to come back. On a title, **A** opens its menu. **Cancel** goes back.
+5. **Move**: pick a title, Move to folder, choose one. The service writes the layout and restarts the console; HOME must then show the title in the folder. The backup is in `sd:/3ds/3dscontext/backup/`.
+6. **Uninstall**: something you do not mind losing first. The confirmation says what goes. After it, the icon disappears from HOME.
+7. Read `daemon.log`: `overlay open rc=0 ...` (the registers it found), `overlay screenshot saved`, `menu closed`, `overlay closed`. Send it, and the files in `sd:/3ds/3dscontext/shot/`.
 
 If the screen stays frozen, hold the power button until the console turns off (see [OVERLAY.md](OVERLAY.md)) and send the crash dump from `sd:/luma/dumps/arm11/`.
 

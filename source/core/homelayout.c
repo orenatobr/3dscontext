@@ -136,7 +136,7 @@ int hl_folder_of(const uint8_t *launcher, const uint8_t *save, uint64_t tid)
 static bool valid(const Files *f)
 {
     static bool top[HL_SLOTS * 2 + HL_FOLDERS + 1];
-    static bool occ[HL_FOLDERS][HL_SLOTS * 2]; /* slots taken inside each folder */
+    static uint8_t occ[HL_FOLDERS][HL_SLOTS * 2 / 8]; /* slots taken inside each folder, one bit each */
     int used[HL_FOLDERS] = {0};
     memset(top, 0, sizeof top);
     memset(occ, 0, sizeof occ);
@@ -146,10 +146,14 @@ static bool valid(const Files *f)
             int pos = pos_at(f, x, i), fo = fol_at(f, x, i);
             if (fo < -1 || fo >= HL_FOLDERS || (fo >= 0 && !folder_exists(f, fo))) return false;
             if (pos >= HL_SLOTS * 2) return false;
-            bool *seen = fo < 0 ? &top[pos] : &occ[fo][pos];
-            if (*seen) return false; /* two titles in one cell */
-            *seen = true;
-            if (fo >= 0) used[fo]++;
+            if (fo < 0) {
+                if (top[pos]) return false; /* two titles in one cell */
+                top[pos] = true;
+            } else {
+                if (occ[fo][pos / 8] >> (pos % 8) & 1) return false;
+                occ[fo][pos / 8] |= (uint8_t)(1u << (pos % 8));
+                used[fo]++;
+            }
         }
     for (int i = 0; i < HL_FOLDERS; i++) {
         if (!folder_exists(f, i)) continue;
@@ -159,7 +163,7 @@ static bool valid(const Files *f)
     }
     for (int fo = 0; fo < HL_FOLDERS; fo++) /* packed from 0: slots 0..n-1 all taken */
         for (int k = 0; k < used[fo]; k++)
-            if (!occ[fo][k]) return false;
+            if (!(occ[fo][k / 8] >> (k % 8) & 1)) return false;
     return true;
 }
 
@@ -186,12 +190,23 @@ static int free_top_cell(const Files *f)
     return -1;
 }
 
+static HlStatus move_in(uint8_t *wl, uint8_t *ws, uint8_t *launcher, uint8_t *save, uint64_t tid, int folder);
+
 HlStatus hl_move(uint8_t *launcher, size_t launcher_len, uint8_t *save, size_t save_len, uint64_t tid, int folder)
 {
     if (launcher_len != HL_LAUNCHER_SIZE || save_len != HL_SAVEDATA_SIZE) return HL_BAD_SIZE;
-    static uint8_t wl[HL_LAUNCHER_SIZE], ws[HL_SAVEDATA_SIZE]; /* work copies: big buffers stay off the 3DS stack */
-    memcpy(wl, launcher, sizeof wl);
-    memcpy(ws, save, sizeof ws);
+    uint8_t *wl = malloc(HL_LAUNCHER_SIZE + HL_SAVEDATA_SIZE); /* work copies, off the stack and out of the static memory of the service */
+    if (!wl) return HL_INVALID;
+    uint8_t *ws = wl + HL_LAUNCHER_SIZE;
+    HlStatus res = move_in(wl, ws, launcher, save, tid, folder);
+    free(wl);
+    return res;
+}
+
+static HlStatus move_in(uint8_t *wl, uint8_t *ws, uint8_t *launcher, uint8_t *save, uint64_t tid, int folder)
+{
+    memcpy(wl, launcher, HL_LAUNCHER_SIZE);
+    memcpy(ws, save, HL_SAVEDATA_SIZE);
     Files f = {{wl, ws}};
     if (!valid(&f)) return HL_INVALID;
 
@@ -231,8 +246,8 @@ HlStatus hl_move(uint8_t *launcher, size_t launcher_len, uint8_t *save, size_t s
         }
     }
     if (!valid(&f)) return HL_INVALID;
-    memcpy(launcher, wl, sizeof wl);
-    memcpy(save, ws, sizeof ws);
+    memcpy(launcher, wl, HL_LAUNCHER_SIZE);
+    memcpy(save, ws, HL_SAVEDATA_SIZE);
     return HL_OK;
 }
 

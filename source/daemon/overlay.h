@@ -31,6 +31,9 @@ int overlay_open(Overlay *ov);
 /** Write both screens as they are now to sdmc:/3ds/3dscontext/shot/<seconds>.{txt,-bottom.bin,-top.bin}. */
 void overlay_shot(const Overlay *ov, long long seconds);
 
+/** The keys held right now, from the pad register (bits 0..11 as in core/ovmenu.h). */
+uint32_t overlay_pad(void);
+
 /** Save the whole bottom screen to RESTORE_PATH before drawing on it. @return false when it could not be saved:
  *  then do not draw, HOME repaints the screen by itself once it runs again. */
 bool overlay_backup(Overlay *ov);
