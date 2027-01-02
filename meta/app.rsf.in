@@ -150,7 +150,6 @@ AccessControlInfo:
    - gsp::Gpu
    - am:net # list and delete titles
    - hid:USER
-   - ns:s # start the background service
    - ptm:sysm # restart the console after a layout change
    - ptm:u
 

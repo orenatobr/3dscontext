@@ -14,7 +14,7 @@
 TitleKind title_kind(uint64_t tid, const char *product_code, const char *rom_path)
 {
     uint32_t hi = (uint32_t)(tid >> 32);
-    if (tid == CTX_APP_TID || tid == CTX_DAEMON_TID) return TK_SELF;
+    if (tid == CTX_APP_TID) return TK_SELF;
     if (tid == TID_DS_LAUNCHER) return TK_SYSTEM;
     if (hi == HI_DSIWARE) return TK_DSIWARE;
     if (hi != HI_APP && hi != HI_DEMO) return TK_SYSTEM; /* applets, system apps, modules, TWL system titles, unknown */
