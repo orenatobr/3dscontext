@@ -24,7 +24,7 @@ So this is a normal app. It does not run in the background and changes nothing u
 | Title kinds, ROM path cleaning, uninstall plans, safe writes | Unit tested, with fault injection for the writes. |
 | Forwarder layout (`path.txt`) | Read from 42 real NDS forwarder CIAs: all hold `sd:/roms/nds/<name>.nds`. |
 | Build (`3dsx`, six region CIAs) | Builds with devkitARM and makerom. The CI builds the 3DSX on every pull request. |
-| The app on a console | It opened and listed the HOME layout on a console (0.3). **Uninstall of each kind, the move and the restart after it have not been confirmed on a console.** |
+| The app on a console | **Confirmed by the owner on a console with 0.6.0: it works as wanted.** Which kinds of title were uninstalled and moved was not recorded, so an untried kind (DSiWare, for one) may still surprise. |
 
 ## Install
 

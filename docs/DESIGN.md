@@ -36,6 +36,6 @@ There is no API that says which icon HOME's cursor is on, so even a working over
 
 ## Open items
 
-- Uninstall per kind, the move and the restart have not been confirmed on a console. The checklist is in [HARDWARE-TEST.md](HARDWARE-TEST.md).
+- The owner confirmed on a console that 0.6.0 works as wanted. What was tried per kind was not recorded; the checklist in [HARDWARE-TEST.md](HARDWARE-TEST.md) lists what to look at if a kind misbehaves.
 - DSiWare may not appear in `AM_GetTitleList(NAND)` on every firmware. If it does not, the screen says the title is not installed and nothing is removed.
 - The 60 titles per folder limit is HOME's, taken from the file format (60 folders, the largest folder on the reference console holds 42).
