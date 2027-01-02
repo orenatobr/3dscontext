@@ -7,6 +7,7 @@
 #include "config.h"
 #include "fb.h"
 #include "homelayout.h"
+#include "ovmenu.h"
 #include "probe.h"
 #include "smdh.h"
 #include "store.h"
@@ -653,6 +654,217 @@ static void test_fb(void)
     CHECK(fb_read(&fb, 100, 100) == 0xF80000 && fb_read(&fb, 102, 101) == 0xF80000 && fb_read(&fb, 103, 100) == 0 && fb_read(&fb, 100, 102) == 0);
 }
 
+/* ---- the overlay menu -------------------------------------------------------------------- */
+
+static OmItem g_it[OM_MAX_ITEMS];
+static OmFolder g_fo[3];
+
+static void om_fill(size_t titles)
+{
+    snprintf(g_it[0].label, OM_LABEL, "GBA");
+    g_it[0].is_folder = true;
+    g_it[0].folder = 0;
+    snprintf(g_it[1].label, OM_LABEL, "DS");
+    g_it[1].is_folder = true;
+    g_it[1].folder = 1;
+    for (size_t i = 0; i < titles; i++) {
+        g_it[2 + i] = (OmItem){0};
+        snprintf(g_it[2 + i].label, OM_LABEL, "Game number %zu", i);
+        g_it[2 + i].tid = GAME(i);
+    }
+    g_fo[0] = (OmFolder){"GBA", 0, 3};
+    g_fo[1] = (OmFolder){"DS", 1, 2};
+}
+
+static OmAction om_press(OvMenu *m, uint32_t k) { return ovmenu_key(m, k); }
+
+static void test_ovmenu_navigation(void)
+{
+    OvMenu m;
+    om_fill(30);
+    ovmenu_init(&m, g_it, 32, g_fo, 2, -1, "HOME");
+    CHECK(m.screen == OMS_LIST && m.sel == 0);
+    CHECK(om_press(&m, OMK_UP).kind == OMA_NONE && m.sel == 0); /* no wrap at the top */
+    om_press(&m, OMK_DOWN);
+    om_press(&m, OMK_DOWN);
+    CHECK(m.sel == 2);
+    for (int i = 0; i < 40; i++) om_press(&m, OMK_DOWN);
+    CHECK(m.sel == 31 && m.scroll == 31 - OM_PAGE + 1); /* no wrap at the bottom, the cursor stays on screen */
+    om_press(&m, OMK_L);
+    CHECK(m.sel == 31 - OM_PAGE && m.sel >= m.scroll && m.sel < m.scroll + OM_PAGE);
+    om_press(&m, OMK_R | OMK_R);
+    CHECK(m.sel == 31);
+    om_press(&m, OMK_L);
+    om_press(&m, OMK_L);
+    om_press(&m, OMK_L);
+    CHECK(m.sel == 0 && m.scroll == 0);
+
+    /* a folder opens, B comes back, B at the top closes, START closes from anywhere */
+    OmAction a = om_press(&m, OMK_A);
+    CHECK(a.kind == OMA_OPEN_FOLDER && a.folder == 0);
+    om_press(&m, OMK_Y); /* Y on a folder does nothing */
+    CHECK(m.screen == OMS_LIST);
+    ovmenu_set_items(&m, g_it + 2, 30, 0, "GBA");
+    CHECK(m.level == 0 && m.sel == 0 && m.screen == OMS_LIST);
+    CHECK(om_press(&m, OMK_B).kind == OMA_TOP);
+    ovmenu_set_items(&m, g_it, 32, -1, "HOME");
+    CHECK(om_press(&m, OMK_B).kind == OMA_CLOSE && om_press(&m, OMK_START).kind == OMA_CLOSE);
+
+    /* an empty list does not crash */
+    ovmenu_init(&m, g_it, 0, g_fo, 2, -1, "HOME");
+    CHECK(om_press(&m, OMK_A).kind == OMA_NONE && om_press(&m, OMK_DOWN).kind == OMA_NONE && om_press(&m, OMK_Y).kind == OMA_NONE && m.sel == 0);
+}
+
+static void test_ovmenu_context(void)
+{
+    OvMenu m;
+    om_fill(5);
+    ovmenu_init(&m, g_it, 7, g_fo, 2, -1, "HOME");
+    om_press(&m, OMK_DOWN);
+    om_press(&m, OMK_DOWN); /* first title */
+    om_press(&m, OMK_A);
+    CHECK(m.screen == OMS_CONTEXT && m.tid == GAME(0) && strcmp(m.title, "Game number 0") == 0 && m.ctx_focus == 0);
+    om_press(&m, OMK_B);
+    CHECK(m.screen == OMS_LIST);
+    om_press(&m, OMK_Y);
+    CHECK(m.screen == OMS_CONTEXT);
+    om_press(&m, OMK_UP);
+    CHECK(m.ctx_focus == 2); /* wraps */
+    om_press(&m, OMK_A);     /* Cancel */
+    CHECK(m.screen == OMS_LIST);
+
+    /* move: the folders on offer */
+    om_press(&m, OMK_A);
+    om_press(&m, OMK_A); /* focus 0: Move to folder */
+    CHECK(m.screen == OMS_PICK && m.npick == 2 && m.pick[0] == 0 && m.pick[1] == 1);
+    om_press(&m, OMK_DOWN);
+    om_press(&m, OMK_DOWN);
+    CHECK(m.pick_focus == 0); /* wraps */
+    om_press(&m, OMK_UP);
+    OmAction a = om_press(&m, OMK_A);
+    CHECK(a.kind == OMA_MOVE && a.tid == GAME(0) && a.folder == 1);
+    om_press(&m, OMK_B);
+    CHECK(m.screen == OMS_CONTEXT);
+
+    /* inside a folder the top level is offered first and the folder itself is not */
+    ovmenu_set_items(&m, g_it + 2, 5, 0, "GBA");
+    om_press(&m, OMK_A);
+    om_press(&m, OMK_A);
+    CHECK(m.screen == OMS_PICK && m.npick == 2 && m.pick[0] == -1 && m.pick[1] == 1);
+    a = om_press(&m, OMK_A);
+    CHECK(a.kind == OMA_MOVE && a.folder == -1);
+
+    /* no folder at all: a message, and A brings the list back */
+    ovmenu_init(&m, g_it + 2, 5, g_fo, 0, -1, "HOME");
+    om_press(&m, OMK_A);
+    om_press(&m, OMK_A);
+    CHECK(m.screen == OMS_MESSAGE && strstr(m.msg, "no folder"));
+    CHECK(om_press(&m, OMK_A).kind == OMA_NONE && m.screen == OMS_LIST);
+}
+
+static void test_ovmenu_uninstall(void)
+{
+    OvMenu m;
+    om_fill(3);
+    ovmenu_init(&m, g_it + 2, 3, g_fo, 2, -1, "HOME");
+    om_press(&m, OMK_A);
+    om_press(&m, OMK_DOWN);
+    OmAction a = om_press(&m, OMK_A);
+    CHECK(a.kind == OMA_DETAILS && a.tid == GAME(0));
+
+    OmDetails d = {.removable = true, .extras = 2, .tickets_default = true};
+    snprintf(d.kind, sizeof d.kind, "Forwarder");
+    snprintf(d.media, sizeof d.media, "SD card");
+    snprintf(d.rom, sizeof d.rom, "/roms/nds/Chrono Trigger (Europe).nds");
+    ovmenu_details(&m, &d);
+    CHECK(m.screen == OMS_CONFIRM && m.opt_ticket && !m.opt_rom);
+    om_press(&m, OMK_X);
+    CHECK(!m.opt_ticket);
+    om_press(&m, OMK_Y);
+    CHECK(m.opt_rom);
+    om_press(&m, OMK_B);
+    CHECK(m.screen == OMS_CONTEXT);
+    ovmenu_details(&m, &d); /* asked again: the switches start from the defaults */
+    CHECK(m.opt_ticket && !m.opt_rom);
+    om_press(&m, OMK_Y);
+    a = om_press(&m, OMK_A);
+    CHECK(a.kind == OMA_UNINSTALL && a.tid == GAME(0) && a.ticket && a.rom);
+
+    d.rom[0] = '\0'; /* no ROM: Y does nothing and the action never asks for it */
+    ovmenu_details(&m, &d);
+    om_press(&m, OMK_Y);
+    a = om_press(&m, OMK_A);
+    CHECK(a.kind == OMA_UNINSTALL && !a.rom);
+
+    OmDetails no = {.removable = false};
+    snprintf(no.note, sizeof no.note, "System titles can't be removed here.");
+    ovmenu_details(&m, &no);
+    CHECK(m.screen == OMS_MESSAGE && strstr(m.msg, "System titles"));
+    om_press(&m, OMK_B);
+    CHECK(m.screen == OMS_LIST);
+
+    ovmenu_message(&m, "Moved it. HOME has to restart.", true);
+    CHECK(om_press(&m, OMK_A).kind == OMA_RESTART);
+    ovmenu_message(&m, "Moved it. HOME has to restart.", true);
+    CHECK(om_press(&m, OMK_B).kind == OMA_NONE && m.screen == OMS_LIST);
+}
+
+static void test_ovmenu_draw(void)
+{
+    static uint8_t mem[320 * 240 * 4 + 64]; /* guard bytes after the screen */
+    Fb fb;
+    OvMenu m;
+    for (uint32_t fmt = 0; fmt <= 4; fmt++) {
+        memset(mem, 0xAB, sizeof mem);
+        uint32_t stride = 240u * (fmt == 0 ? 4 : fmt == 1 ? 3 : 2);
+        CHECK(fb_open(&fb, mem, fmt, stride, 320, 240));
+        om_fill(700);
+        ovmenu_init(&m, g_it, 702, g_fo, 2, -1, "HOME");
+        ovmenu_draw(&m, &fb);
+        CHECK(fb_read(&fb, 2, 2) == fb_read(&fb, 100, 3)); /* the header is one color */
+        CHECK(fb_read(&fb, 100, 100) != fb_read(&fb, 2, 2)); /* and it is not the background */
+    }
+    CHECK(fb_open(&fb, mem, 2, 480, 320, 240));
+
+    /* the highlighted row moves with the cursor */
+    om_fill(10);
+    ovmenu_init(&m, g_it, 12, g_fo, 2, -1, "HOME");
+    ovmenu_draw(&m, &fb);
+    uint32_t hi = fb_read(&fb, 200, 28 + 0 * 16 + 2);
+    CHECK(hi != fb_read(&fb, 200, 28 + 3 * 16 + 2));
+    om_press(&m, OMK_DOWN);
+    om_press(&m, OMK_DOWN);
+    om_press(&m, OMK_DOWN);
+    ovmenu_draw(&m, &fb);
+    CHECK(fb_read(&fb, 200, 28 + 3 * 16 + 2) == hi && fb_read(&fb, 200, 28 + 0 * 16 + 2) != hi);
+
+    /* every screen draws, with long names, with no folders and with nothing, inside the guard bytes */
+    snprintf(g_it[5].label, OM_LABEL, "%.39s", "A very very long title name that must be cut at the edge");
+    memset(mem + 320 * 240 * 2, 0xAB, 64);
+    ovmenu_init(&m, g_it, 12, g_fo, 2, -1, "HOME");
+    for (int i = 0; i < 5; i++) om_press(&m, OMK_DOWN);
+    ovmenu_draw(&m, &fb);
+    om_press(&m, OMK_A);
+    ovmenu_draw(&m, &fb); /* context */
+    om_press(&m, OMK_A);
+    ovmenu_draw(&m, &fb); /* pick */
+    om_press(&m, OMK_B);
+    om_press(&m, OMK_DOWN);
+    OmAction a = om_press(&m, OMK_A);
+    CHECK(a.kind == OMA_DETAILS);
+    OmDetails d = {.removable = true, .extras = 1, .dsiware = true};
+    snprintf(d.kind, sizeof d.kind, "DSiWare");
+    snprintf(d.media, sizeof d.media, "console memory");
+    snprintf(d.rom, sizeof d.rom, "/roms/nds/%0100d.nds", 7);
+    ovmenu_details(&m, &d);
+    ovmenu_draw(&m, &fb); /* confirm */
+    ovmenu_message(&m, "Removed it. Its save data was kept. Removed it. Its save data was kept. Removed it. Its save data was kept. Removed it. Its save data was kept.", true);
+    ovmenu_draw(&m, &fb); /* message */
+    ovmenu_init(&m, g_it, 0, g_fo, 0, 1, "A folder with a name that is long");
+    ovmenu_draw(&m, &fb);
+    for (int i = 0; i < 64; i++) CHECK(mem[320 * 240 * 2 + i] == 0xAB); /* nothing written past the screen */
+}
+
 /* ---- names ----------------------------------------------------------------------------- */
 
 static void test_names(void)
@@ -776,6 +988,10 @@ int main(void)
     test_config();
     test_probe();
     test_fb();
+    test_ovmenu_navigation();
+    test_ovmenu_context();
+    test_ovmenu_uninstall();
+    test_ovmenu_draw();
     test_names();
     test_store();
     printf("%d checks, %d failed\n", g_checks, g_failed);
