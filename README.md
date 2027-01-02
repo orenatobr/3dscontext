@@ -9,7 +9,7 @@ A context menu for the Nintendo 3DS HOME Menu on Luma3DS. A small service starts
 
 Read this before expecting a finished HOME feature.
 
-- **Y does not act on the icon under HOME's cursor.** Y on HOME opens the 3dscontext app (by default the console restarts into it, about ten seconds), and you pick the title again inside it. No public API says which icon HOME's cursor is on. A diagnostic build to find it is in [docs/PROBE.md](docs/PROBE.md) ([issue 3](https://github.com/orenatobr/3dscontext/issues/3)). Until that is done the menu is "the app's menu", not "HOME's menu".
+- **The menu on HOME itself is being built.** 0.4.0 draws a test panel over HOME (see [docs/OVERLAY.md](docs/OVERLAY.md)); it proves the pieces and saves screenshots, but it does not know the icon under the cursor yet. Until it does, `launch = reboot` in `config.ini` gives the app instead: Y opens the 3dscontext app (the console restarts into it, about ten seconds) and you pick the title again inside it. No public API says which icon HOME's cursor is on. A diagnostic build to find it is in [docs/PROBE.md](docs/PROBE.md) ([issue 3](https://github.com/orenatobr/3dscontext/issues/3)). Until that is done the menu is "the app's menu", not "HOME's menu".
 - **The console side is almost untested.** 0.3.0 crashed at the start of the service on the first run (fixed in 0.3.1 and 0.3.2). Nothing after the service start has been confirmed on a console: the pad read, the "no game loaded" rule, opening the app, uninstall per kind, the move and the restart. The host tests cover the editing logic only ([issue 5](https://github.com/orenatobr/3dscontext/issues/5)).
 - **The "no game loaded" rule is a guess.** It assumes HOME does not use the application memory region and that 4 MiB is a safe limit. The service logs the number it sees, and `app_mem_limit` in `config.ini` changes the limit.
 
@@ -86,8 +86,8 @@ To undo a move by hand, copy the two files of a backup folder over the live ones
 `sd:/3ds/3dscontext/config.ini` (read by the service every 30 seconds, optional):
 
 ```ini
-; reboot = the app opens after a restart of the console (slow, certain). ns = over HOME (instant; falls back to reboot if refused).
-launch = reboot
+; overlay = a menu drawn on HOME itself (0.4.0: a test panel for now). reboot = the app opens after a restart of the console (slow, certain). ns = over HOME (instant; falls back to reboot if refused).
+launch = overlay
 ; Bytes of application memory below which "no game is loaded". The service logs the number it sees when you press Y.
 app_mem_limit = 4194304
 ```

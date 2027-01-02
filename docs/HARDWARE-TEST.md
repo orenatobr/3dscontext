@@ -4,6 +4,17 @@ Nothing in the service or the system calls has run on a console yet. This is the
 
 Have the console's FTP server open (ftpd) so the log can be read from a computer, and keep the SD card backed up.
 
+## 0. The overlay test (0.4.0)
+
+With `launch = overlay` (the default) the service draws a test panel on HOME itself. It proves the pieces the real menu needs.
+
+1. Copy `0004013000F7E502.cxi` to `sd:/luma/sysmodules/`, open 3dscontext once so the service starts, leave with START.
+2. On HOME, nothing suspended, press **Y** (or **L + R + Y** if Y does nothing).
+3. A panel "3dscontext overlay test" should appear over the bottom screen with HOME still visible around it and paused. **B** or **Y** closes it and HOME goes on as if nothing happened.
+4. Read `daemon.log`: `overlay open rc=0 ...` (the registers it found), `overlay screenshot saved`, `overlay panel drawn`, `overlay closed`. Send it, and the files in `sd:/3ds/3dscontext/shot/`.
+
+If the screen stays frozen, hold the power button until the console turns off (see [OVERLAY.md](OVERLAY.md)) and send the crash dump from `sd:/luma/dumps/arm11/`.
+
 ## 1. Install
 
 1. Install `3dscontext-<region>.cia` with FBI. Copy `0004013000F7E502.cxi` to `sd:/luma/sysmodules/`.

@@ -1,0 +1,106 @@
+#include "overlay.h"
+
+#include <3ds.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+
+#define PA_PTR(pa) ((volatile uint32_t *)((uint32_t)(pa) | 0x80000000u)) /* Luma3DS: all physical memory, uncached, in every process */
+
+#define GPU_TOP_ADDR_1 0x10400468
+#define GPU_TOP_ADDR_2 0x1040046C
+#define GPU_TOP_FMT 0x10400470
+#define GPU_TOP_SEL 0x10400478
+#define GPU_TOP_STRIDE 0x10400490
+#define GPU_BOT_ADDR_1 0x10400568
+#define GPU_BOT_ADDR_2 0x1040056C
+#define GPU_BOT_FMT 0x10400570
+#define GPU_BOT_SEL 0x10400578
+#define GPU_BOT_STRIDE 0x10400590
+static const uint32_t GPU_BUSY[4] = {0x1040001C, 0x1040002C, 0x10400C18, 0x104018F0}; /* memory fills, transfer, command list: bit 0 = running */
+
+#define FREEZE_ALL 0x10000, 2 | 1 /* KernelSetState: toggles the freeze of applets, applications and the GPU service */
+
+static uint8_t g_saved[240 * 140 * 4];
+static uint8_t *g_saved_ptr;
+
+static uint32_t reg(uint32_t pa) { return *PA_PTR(pa); }
+
+int overlay_open(Overlay *ov)
+{
+    memset(ov, 0, sizeof *ov);
+    svcKernelSetState(FREEZE_ALL);
+    ov->frozen = true;
+    svcSleepThread(1000 * 1000LL);
+    for (int i = 0; i < 100; i++) { /* let the GPU finish what it was doing, at most 100 ms */
+        uint32_t busy = 0;
+        for (int k = 0; k < 4; k++) busy |= reg(GPU_BUSY[k]);
+        if (!(busy & 1)) break;
+        svcSleepThread(1000 * 1000LL);
+    }
+    ov->bottom_fmt = reg(GPU_BOT_FMT);
+    ov->bottom_stride = reg(GPU_BOT_STRIDE);
+    ov->bottom_sel = reg(GPU_BOT_SEL);
+    ov->bottom_pa = reg((ov->bottom_sel & 1) ? GPU_BOT_ADDR_2 : GPU_BOT_ADDR_1);
+    ov->top_fmt = reg(GPU_TOP_FMT);
+    ov->top_stride = reg(GPU_TOP_STRIDE);
+    ov->top_sel = reg(GPU_TOP_SEL);
+    ov->top_pa = reg((ov->top_sel & 1) ? GPU_TOP_ADDR_2 : GPU_TOP_ADDR_1);
+    bool ok = fb_open(&ov->bottom, (uint8_t *)PA_PTR(ov->bottom_pa), ov->bottom_fmt, ov->bottom_stride, 320, 240);
+    ov->have_top = fb_open(&ov->top, (uint8_t *)PA_PTR(ov->top_pa), ov->top_fmt, ov->top_stride, 400, 240);
+    if (!ok || ov->bottom_pa < 0x18000000u) { /* nothing sane to draw on */
+        overlay_close(ov);
+        return -1;
+    }
+    return 0;
+}
+
+static void write_file(const char *path, const void *data, size_t n)
+{
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    fwrite(data, 1, n, f);
+    fclose(f);
+}
+
+void overlay_shot(const Overlay *ov, long long seconds)
+{
+    char p[96], info[400];
+    mkdir("sdmc:/3ds/3dscontext/shot", 0777);
+    snprintf(info, sizeof info,
+             "bottom pa=%08lX fmt=%08lX stride=%lu sel=%lu\ntop pa=%08lX fmt=%08lX stride=%lu sel=%lu\n",
+             (unsigned long)ov->bottom_pa, (unsigned long)ov->bottom_fmt, (unsigned long)ov->bottom_stride, (unsigned long)ov->bottom_sel,
+             (unsigned long)ov->top_pa, (unsigned long)ov->top_fmt, (unsigned long)ov->top_stride, (unsigned long)ov->top_sel);
+    snprintf(p, sizeof p, "sdmc:/3ds/3dscontext/shot/%lld.txt", seconds);
+    write_file(p, info, strlen(info));
+    snprintf(p, sizeof p, "sdmc:/3ds/3dscontext/shot/%lld-bottom.bin", seconds);
+    write_file(p, ov->bottom.base, (size_t)ov->bottom.stride * 320);
+    if (ov->have_top) {
+        snprintf(p, sizeof p, "sdmc:/3ds/3dscontext/shot/%lld-top.bin", seconds);
+        write_file(p, ov->top.base, (size_t)ov->top.stride * 400);
+    }
+}
+
+bool overlay_claim(Overlay *ov, int x, int y, int w, int h)
+{
+    if (g_saved_ptr || fb_rect_bytes(&ov->bottom, w, h) > sizeof g_saved) return false;
+    fb_save(&ov->bottom, x, y, w, h, g_saved);
+    g_saved_ptr = g_saved;
+    ov->rx = x;
+    ov->ry = y;
+    ov->rw = w;
+    ov->rh = h;
+    return true;
+}
+
+void overlay_close(Overlay *ov)
+{
+    if (g_saved_ptr) {
+        fb_load(&ov->bottom, ov->rx, ov->ry, ov->rw, ov->rh, g_saved);
+        g_saved_ptr = NULL;
+    }
+    if (ov->frozen) {
+        svcKernelSetState(FREEZE_ALL);
+        ov->frozen = false;
+    }
+}

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "config.h"
+#include "fb.h"
 #include "homelayout.h"
 #include "probe.h"
 #include "smdh.h"
@@ -528,20 +529,22 @@ static void test_config(void)
 {
     DaemonConfig c;
     config_parse(&c, NULL);
-    CHECK(c.launch == LAUNCH_REBOOT && c.app_mem_limit == DEFAULT_APP_MEM_LIMIT);
+    CHECK(c.launch == LAUNCH_OVERLAY && c.app_mem_limit == DEFAULT_APP_MEM_LIMIT);
+    config_parse(&c, "launch = overlay\n");
+    CHECK(c.launch == LAUNCH_OVERLAY);
     config_parse(&c, "# comment\nlaunch = ns\napp_mem_limit = 0x200000\n");
     CHECK(c.launch == LAUNCH_NS && c.app_mem_limit == 0x200000);
     config_parse(&c, "launch=reboot\r\napp_mem_limit=1048576\r\n");
     CHECK(c.launch == LAUNCH_REBOOT && c.app_mem_limit == 1048576);
     config_parse(&c, "launch = warp\napp_mem_limit = lots\nnothing\n=\nunknown = 1\n");
-    CHECK(c.launch == LAUNCH_REBOOT && c.app_mem_limit == DEFAULT_APP_MEM_LIMIT);
+    CHECK(c.launch == LAUNCH_OVERLAY && c.app_mem_limit == DEFAULT_APP_MEM_LIMIT);
     config_parse(&c, "launch = ns"); /* no trailing newline */
     CHECK(c.launch == LAUNCH_NS);
     char long_line[600];
     memset(long_line, 'x', sizeof long_line);
     long_line[599] = '\0';
     config_parse(&c, long_line);
-    CHECK(c.launch == LAUNCH_REBOOT);
+    CHECK(c.launch == LAUNCH_OVERLAY);
 }
 
 static void test_probe(void)
@@ -557,6 +560,87 @@ static void test_probe(void)
     CHECK(!probe_chord(L | R | Y, L | R | Y)); /* still held: no repeat */
     CHECK(!probe_chord(0, Y) && !probe_chord(L | R, L | R) && !probe_chord(0, L | R | Y | 1u)); /* an extra key spoils it */
     CHECK(!probe_chord(L | R | Y, 0));
+}
+
+/* ---- framebuffer ------------------------------------------------------------------------ */
+
+static void test_fb(void)
+{
+    static uint8_t mem[400 * 240 * 4];
+    Fb fb;
+    CHECK(!fb_open(&fb, mem, 5, 960, 400, 240) && !fb_open(&fb, mem, 2, 100, 320, 240) && !fb_open(&fb, NULL, 2, 480, 320, 240));
+    CHECK(fb_open(&fb, mem, 0x0302, 480, 320, 240) && fb.fmt == 2 && fb.bpp == 2); /* bits above the format are ignored */
+
+    /* the turned layout: (0, h-1) is the first pixel in memory, (0, 0) is one step up the column, (1, h-1) one column over */
+    memset(mem, 0, sizeof mem);
+    fb_pixel(&fb, 0, 239, 0xFFFFFF);
+    CHECK(mem[0] == 0xFF && mem[1] == 0xFF);
+    fb_pixel(&fb, 0, 0, 0xFFFFFF);
+    CHECK(mem[478] == 0xFF && mem[479] == 0xFF);
+    fb_pixel(&fb, 1, 239, 0xFFFFFF);
+    CHECK(mem[480] == 0xFF);
+
+    /* every format: what is written reads back (16 bit formats keep the high bits) */
+    const uint32_t colors[] = {0x000000, 0xFFFFFF, 0xF80000, 0x00FC00, 0x0000F8, 0x1B2336};
+    for (uint32_t fmt = 0; fmt <= 4; fmt++) {
+        uint32_t stride = 240u * (fmt == 0 ? 4 : fmt == 1 ? 3 : 2);
+        CHECK(fb_open(&fb, mem, fmt, stride, 320, 240));
+        for (size_t i = 0; i < sizeof colors / sizeof *colors; i++) {
+            fb_pixel(&fb, 7, 9, colors[i]);
+            uint32_t got = fb_read(&fb, 7, 9), want = colors[i];
+            if (fmt >= 2) { /* drop the bits the format cannot hold */
+                uint32_t r = want >> 16 & 0xFF, g = want >> 8 & 0xFF, b = want & 0xFF;
+                int rb = fmt == 4 ? 4 : 5, gb = fmt == 2 ? 6 : fmt == 3 ? 5 : 4, bb = fmt == 4 ? 4 : 5;
+                want = ((r >> (8 - rb)) << (8 - rb)) << 16 | ((g >> (8 - gb)) << (8 - gb)) << 8 | ((b >> (8 - bb)) << (8 - bb));
+            }
+            CHECK(got == want);
+        }
+    }
+    CHECK(fb_read(&fb, -1, 0) == 0 && fb_read(&fb, 320, 0) == 0 && fb_read(&fb, 0, 240) == 0);
+    fb_pixel(&fb, -5, 3, 0xFFFFFF); /* clipped, no crash, nothing written */
+    fb_pixel(&fb, 400, 3, 0xFFFFFF);
+
+    /* byte order of the wide formats */
+    CHECK(fb_open(&fb, mem, 1, 720, 320, 240));
+    fb_pixel(&fb, 2, 239, 0x112233);
+    CHECK(mem[2 * 720] == 0x33 && mem[2 * 720 + 1] == 0x22 && mem[2 * 720 + 2] == 0x11); /* B G R */
+    CHECK(fb_open(&fb, mem, 0, 960, 320, 240));
+    fb_pixel(&fb, 2, 239, 0x112233);
+    CHECK(mem[2 * 960] == 0xFF && mem[2 * 960 + 1] == 0x33 && mem[2 * 960 + 3] == 0x11); /* A B G R */
+
+    /* save, draw over, load: the screen comes back byte for byte, also for a rectangle that hangs off the edge */
+    static uint8_t before[sizeof mem], saved[400 * 240 * 4];
+    for (uint32_t fmt = 0; fmt <= 4; fmt++) {
+        uint32_t stride = 240u * (fmt == 0 ? 4 : fmt == 1 ? 3 : 2);
+        CHECK(fb_open(&fb, mem, fmt, stride, 320, 240));
+        for (size_t i = 0; i < stride * 320; i++) mem[i] = (uint8_t)rnd();
+        memcpy(before, mem, stride * 320);
+        const int rects[][4] = {{40, 70, 240, 100}, {-20, -20, 60, 60}, {300, 220, 60, 60}, {0, 0, 320, 240}, {500, 500, 10, 10}};
+        for (size_t r = 0; r < sizeof rects / sizeof *rects; r++) {
+            const int *q = rects[r];
+            CHECK(fb_rect_bytes(&fb, q[2], q[3]) <= sizeof saved);
+            fb_save(&fb, q[0], q[1], q[2], q[3], saved);
+            fb_fill(&fb, q[0], q[1], q[2], q[3], 0x123456);
+            fb_frame(&fb, q[0], q[1], q[2], q[3], 0xFFFFFF);
+            fb_text(&fb, q[0] + 3, q[1] + 3, "3dscontext", 0xFFFFFF);
+            fb_load(&fb, q[0], q[1], q[2], q[3], saved);
+            CHECK(memcmp(before, mem, stride * 320) == 0);
+        }
+    }
+
+    /* text: a glyph lands in its cell and the return value is where the next one starts */
+    CHECK(fb_open(&fb, mem, 2, 480, 320, 240));
+    memset(mem, 0, sizeof mem);
+    CHECK(fb_text(&fb, 10, 20, "Hi", 0xFFFFFF) == 26);
+    int lit = 0;
+    for (int y = 20; y < 28; y++)
+        for (int x = 10; x < 26; x++) lit += fb_read(&fb, x, y) != 0;
+    CHECK(lit > 10);
+    for (int y = 0; y < 240; y++)
+        for (int x = 0; x < 320; x++)
+            if (fb_read(&fb, x, y) && !(x >= 10 && x < 26 && y >= 20 && y < 28)) { CHECK(0); y = 240; break; }
+    fb_fill(&fb, 100, 100, 3, 2, 0xFF0000);
+    CHECK(fb_read(&fb, 100, 100) == 0xF80000 && fb_read(&fb, 102, 101) == 0xF80000 && fb_read(&fb, 103, 100) == 0 && fb_read(&fb, 100, 102) == 0);
 }
 
 /* ---- names ----------------------------------------------------------------------------- */
@@ -681,6 +765,7 @@ int main(void)
     test_trigger();
     test_config();
     test_probe();
+    test_fb();
     test_names();
     test_store();
     printf("%d checks, %d failed\n", g_checks, g_failed);
