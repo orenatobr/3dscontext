@@ -1,6 +1,6 @@
 # Finding the icon under HOME's cursor
 
-Today Y opens the app and you pick the title again, because nothing public says which icon HOME's cursor is on ([issue 3](https://github.com/orenatobr/3dscontext/issues/3)). HOME keeps it in its own memory. This is how to find where, on your console, without any reverse engineering tool but the service itself.
+Today Y opens the app and you pick the title again, because nothing public says which icon HOME's cursor is on ([issue 3](https://github.com/orenatobr/3ds-contextmenu/issues/3)). HOME keeps it in its own memory. This is how to find where, on your console, without any reverse engineering tool but the service itself.
 
 The released service does **not** have this feature and does not ask for debug rights. There is a separate diagnostic build of it.
 

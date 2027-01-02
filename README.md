@@ -1,5 +1,7 @@
 # 3dscontext
 
+> Repository: `orenatobr/3ds-contextmenu`. The app, the service and the files keep the name 3dscontext.
+
 A context menu for the Nintendo 3DS HOME Menu on Luma3DS. A small service starts at boot and watches for **Y** on HOME. Y freezes HOME and draws a menu over its own screen: a list of what HOME shows, and on a title:
 
 - **Uninstall**: removes the title the right way for what it is (game or app CIA, NDS forwarder, DSiWare). A forwarder can take the ROM it starts with it.
@@ -9,8 +11,8 @@ A context menu for the Nintendo 3DS HOME Menu on Luma3DS. A small service starts
 
 Read this before expecting a finished HOME feature.
 
-- **The menu is drawn on HOME, but it starts from a list, not from the icon under the cursor.** Y on HOME freezes it and draws the menu over the bottom screen (see [docs/OVERLAY.md](docs/OVERLAY.md)): a list of what HOME shows, a folder at a time, then Move to folder and Uninstall. Finding the icon under the cursor is not done ([issue 3](https://github.com/orenatobr/3dscontext/issues/3)); the screenshots the service saves are for that. `launch = reboot` in `config.ini` gives the old app instead, `launch = panel` only a test panel. No public API says which icon HOME's cursor is on. A diagnostic build to find it is in [docs/PROBE.md](docs/PROBE.md) ([issue 3](https://github.com/orenatobr/3dscontext/issues/3)). Until that is done the menu is "the app's menu", not "HOME's menu".
-- **The console side is almost untested.** 0.3.0 crashed at the start of the service on the first run (fixed in 0.3.1 and 0.3.2). Nothing after the service start has been confirmed on a console: the pad read, the "no game loaded" rule, opening the app, uninstall per kind, the move and the restart. The host tests cover the editing logic only ([issue 5](https://github.com/orenatobr/3dscontext/issues/5)).
+- **The menu is drawn on HOME, but it starts from a list, not from the icon under the cursor.** Y on HOME freezes it and draws the menu over the bottom screen (see [docs/OVERLAY.md](docs/OVERLAY.md)): a list of what HOME shows, a folder at a time, then Move to folder and Uninstall. Finding the icon under the cursor is not done ([issue 3](https://github.com/orenatobr/3ds-contextmenu/issues/3)); the screenshots the service saves are for that. `launch = reboot` in `config.ini` gives the old app instead, `launch = panel` only a test panel. No public API says which icon HOME's cursor is on. A diagnostic build to find it is in [docs/PROBE.md](docs/PROBE.md) ([issue 3](https://github.com/orenatobr/3ds-contextmenu/issues/3)). Until that is done the menu is "the app's menu", not "HOME's menu".
+- **The console side is almost untested.** 0.3.0 crashed at the start of the service on the first run (fixed in 0.3.1 and 0.3.2). Nothing after the service start has been confirmed on a console: the pad read, the "no game loaded" rule, opening the app, uninstall per kind, the move and the restart. The host tests cover the editing logic only ([issue 5](https://github.com/orenatobr/3ds-contextmenu/issues/5)).
 - **The "no game loaded" rule is a guess.** It assumes HOME does not use the application memory region and that 4 MiB is a safe limit. The service logs the number it sees, and `app_mem_limit` in `config.ini` changes the limit.
 
 Status: **0.4.1.** The editing logic is tested on the host against a real console layout. The parts that talk to the system (the service, AM, the launch) are written from the libctru headers and the Luma3DS source and are untested on hardware. See [What is and is not verified](#what-is-and-is-not-verified) and the [hardware test](docs/HARDWARE-TEST.md).
@@ -27,7 +29,7 @@ So the menu is split in two:
 | `3dscontext` | CIA app | Shows the HOME layout with its icons, and the context menu for the selected title. |
 | `3dscontext-boot.3dsx` | Luma autoboot launcher | Starts the service on every boot. |
 
-**The one thing that differs from a real HOME menu:** no public API tells a background process which icon HOME's cursor is on. The service opens the app on Y, and you pick the title again inside it. That is one extra move of the D-pad, and it keeps the feature independent of the firmware version. Making Y act on the icon under the cursor needs the address of that value in HOME's memory on your firmware; [docs/PROBE.md](docs/PROBE.md) is a diagnostic build that finds it ([issue 3](https://github.com/orenatobr/3dscontext/issues/3)).
+**The one thing that differs from a real HOME menu:** no public API tells a background process which icon HOME's cursor is on. The service opens the app on Y, and you pick the title again inside it. That is one extra move of the D-pad, and it keeps the feature independent of the firmware version. Making Y act on the icon under the cursor needs the address of that value in HOME's memory on your firmware; [docs/PROBE.md](docs/PROBE.md) is a diagnostic build that finds it ([issue 3](https://github.com/orenatobr/3ds-contextmenu/issues/3)).
 
 ## Install
 
