@@ -12,6 +12,7 @@
 #include "../core/title.h"
 #include "../fsio.h"
 #include "home.h"
+#include "service.h"
 
 #define IDLE_MS 90000 /* HOME stays frozen while the menu is up: give it back after this long with no key */
 #define HIDDEN_MAX 64
@@ -28,6 +29,9 @@ typedef struct {
     uint64_t hidden[HIDDEN_MAX]; /* titles removed in this session: HOME drops their icons when it runs again */
     size_t nhidden;
     /* what the last OMA_DETAILS found out, used by the uninstall that may follow */
+    uint8_t *undo_l, *undo_s; /* the layout before a move, until the restart that makes it final is on its way */
+    bool pending;             /* a move is written and HOME has not restarted yet */
+    bool app_loaded;          /* a game or app is loaded: it must not be uninstalled from under itself */
     TitleKind kind;
     uint8_t media;
     UnPlan plan;
@@ -147,6 +151,10 @@ static void resolve_details(uint64_t tid, OmDetails *d)
         snprintf(d->note, sizeof d->note, "This title is not installed (HOME still lists it). Nothing to remove.");
         return;
     }
+    if (S.app_loaded) {
+        snprintf(d->note, sizeof d->note, "A game or app is loaded. Close it first, then uninstall.");
+        return;
+    }
     d->tickets_default = title_tickets_default(S.kind);
     if (!uninstall_plan(&S.plan, S.kind, tid, S.inst.sd, S.inst.nsd, S.inst.nand, S.inst.nnand, d->tickets_default)) {
         snprintf(d->note, sizeof d->note, "Could not work out how to remove this title.");
@@ -216,6 +224,20 @@ static bool do_move(const OmAction *a, char *msg, size_t cap)
     memcpy(nl, S.home.launcher, HL_LAUNCHER_SIZE);
     memcpy(ns, S.home.save, HL_SAVEDATA_SIZE);
     bool ok = false;
+    if (!S.pending && !S.undo_l) { /* one copy is enough: a second move before the restart goes on from the first */
+        S.undo_l = malloc(HL_LAUNCHER_SIZE + HL_SAVEDATA_SIZE);
+        if (S.undo_l) {
+            S.undo_s = S.undo_l + HL_LAUNCHER_SIZE;
+            memcpy(S.undo_l, S.home.launcher, HL_LAUNCHER_SIZE);
+            memcpy(S.undo_s, S.home.save, HL_SAVEDATA_SIZE);
+        }
+    }
+    if (!S.undo_l) {
+        free(nl);
+        free(ns);
+        snprintf(msg, cap, "Out of memory. Nothing was changed.");
+        return false;
+    }
     HlStatus st = hl_move(nl, HL_LAUNCHER_SIZE, ns, HL_SAVEDATA_SIZE, a->tid, a->folder);
     if (st != HL_OK) {
         snprintf(msg, cap, "%s", hl_status_text(st));
@@ -242,11 +264,12 @@ static bool do_move(const OmAction *a, char *msg, size_t cap)
             if (res == STORE_OK) {
                 memcpy(S.home.launcher, nl, HL_LAUNCHER_SIZE);
                 memcpy(S.home.save, ns, HL_SAVEDATA_SIZE);
+                S.pending = true;
                 ok = true;
             } else if (res == STORE_WRITE_FAILED) {
-                snprintf(msg, cap, "Writing failed (0x%08lX). The original layout was put back.", (unsigned long)err);
+                snprintf(msg, cap, "Writing failed (0x%08lX). It tried to put the original layout back; a copy is in the backup folder.", (unsigned long)err);
             } else {
-                snprintf(msg, cap, "The written layout did not read back the same. The original layout was put back.");
+                snprintf(msg, cap, "The written layout did not read back the same. It tried to put the original layout back; a copy is in the backup folder.");
             }
         }
     }
@@ -255,14 +278,44 @@ static bool do_move(const OmAction *a, char *msg, size_t cap)
     return ok;
 }
 
-/* Ask for a restart while HOME is still frozen, so it never gets to write its own copy of the layout back. */
+/* Put the layout from before the move back, so what is on the card is what HOME holds in memory. */
+static bool undo_move(void)
+{
+    if (!S.pending || !S.undo_l) return true;
+    HomeFs fs;
+    if (R_FAILED(fsio_open(&fs, S.home.region))) return false;
+    Store store = {&fs, st_read, st_write, st_commit};
+    int err = 0;
+    bool ok = store_apply_layout(&store, S.home.launcher, S.home.save, S.undo_l, S.undo_s, &err) == STORE_OK;
+    fsio_close(&fs);
+    if (ok) {
+        memcpy(S.home.launcher, S.undo_l, HL_LAUNCHER_SIZE);
+        memcpy(S.home.save, S.undo_s, HL_SAVEDATA_SIZE);
+        S.pending = false;
+    }
+    return ok;
+}
+
+/* Ask for a restart while HOME is still frozen, so it never gets to write its own copy of the layout back. The system
+ * tells the service to stop when it shuts down: answer that instead of sleeping through it. */
 static bool restart_console(void)
 {
     Result rc = ptmSysmInit();
     if (R_SUCCEEDED(rc)) rc = PTMSYSM_RebootAsync(0);
     if (R_FAILED(rc)) return false;
-    for (int i = 0; i < 300; i++) svcSleepThread(100 * 1000 * 1000LL); /* the system takes a few seconds to go down */
-    return true; /* still here after 30 s: the caller says so */
+    for (int i = 0; i < 300 && !service_stopping(); i++) svcSleepThread(100 * 1000 * 1000LL); /* up to 30 s */
+    return true;
+}
+
+/* Leaving with a move that HOME has not seen: restart, and if the console does not go down put the old layout
+ * back, because the moment HOME thaws it holds the old one and may write it. @return the sentence for the screen
+ * when something went wrong, else NULL. */
+static const char *settle_pending(void)
+{
+    if (!S.pending) return NULL;
+    if (restart_console() && service_stopping()) return NULL; /* the system is going down */
+    if (undo_move()) return "The console did not restart, so the move was undone. Nothing changed.";
+    return "The console did not restart and the move could not be undone. HOME may undo it by itself: restart the console by hand.";
 }
 
 /* ---- the session ----------------------------------------------------------------------- */
@@ -295,9 +348,10 @@ static void show(OvMenu *m, const Overlay *ov, const char *text)
     ovmenu_draw(m, &ov->bottom);
 }
 
-void menu_session(Overlay *ov)
+void menu_session(Overlay *ov, bool app_loaded)
 {
     memset(&S, 0, sizeof S);
+    S.app_loaded = app_loaded;
     OvMenu m;
     Keys keys = {.prev = overlay_pad()};
     char err[160];
@@ -318,6 +372,10 @@ void menu_session(Overlay *ov)
         free(S.items);
         free(S.cells);
         home_free(&S.home);
+        ovmenu_init(&m, NULL, 0, NULL, 0, -1, "HOME");
+        ovmenu_message(&m, "Out of memory. Nothing was changed.", false);
+        ovmenu_draw(&m, &ov->bottom);
+        svcSleepThread(3000 * 1000 * 1000LL);
         return;
     }
 
@@ -333,6 +391,7 @@ void menu_session(Overlay *ov)
         svcSleepThread(16 * 1000 * 1000LL);
         int64_t now = now_ms();
         uint32_t pressed = keys_pressed(&keys, now);
+        if (service_stopping()) break; /* the system is shutting down: thaw and let it */
         if (!pressed) {
             if (now - last_input > IDLE_MS) break;
             continue;
@@ -383,18 +442,23 @@ void menu_session(Overlay *ov)
             }
             break;
         }
-        case OMA_RESTART:
+        case OMA_RESTART: {
             show(&m, ov, "Restarting...");
-            if (restart_console()) {
-                ovmenu_message(&m, "The console did not restart. Restart it by hand (power menu) before using HOME, or HOME may undo the move.", false);
-            } else {
-                ovmenu_message(&m, "The restart was refused. Restart the console by hand (power menu) before using HOME, or HOME may undo the move.", false);
-            }
+            const char *bad = settle_pending();
+            if (bad) ovmenu_message(&m, bad, false);
             break;
+        }
         }
         ovmenu_draw(&m, &ov->bottom);
     }
 
+    const char *bad = settle_pending(); /* closed by the idle timer, START or the system with a move still pending */
+    if (bad) {
+        ovmenu_message(&m, bad, false);
+        ovmenu_draw(&m, &ov->bottom);
+        svcSleepThread(4000 * 1000 * 1000LL); /* long enough to read before HOME thaws */
+    }
+    free(S.undo_l);
     if (S.amio_up) {
         if (S.have_inst) amio_free(&S.inst);
         amio_exit();

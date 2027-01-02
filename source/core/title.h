@@ -56,7 +56,7 @@ typedef struct {
     bool ticket; /* delete the ticket too */
 } UnStep;
 
-#define UN_MAX_STEPS 16
+#define UN_MAX_STEPS 64
 
 typedef struct {
     UnStep steps[UN_MAX_STEPS];

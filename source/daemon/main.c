@@ -21,6 +21,7 @@
 #include "../core/trigger.h"
 #include "../sysmod.h"
 #include "menu.h"
+#include "service.h"
 #include "overlay.h"
 #ifdef CTX_PROBE
 #include "probe.h"
@@ -44,7 +45,7 @@ void __system_allocateHeaps(void)
     extern u32 __ctru_heap, __ctru_heap_size, __ctru_linear_heap, __ctru_linear_heap_size;
     u32 tmp = 0;
 
-    __ctru_heap_size = 0x40000;
+    __ctru_heap_size = 0x80000;
     __ctru_heap = 0x08000000;
     __ctru_linear_heap = 0;
     __ctru_linear_heap_size = 0;
@@ -66,6 +67,17 @@ void __appExit(void)
     archiveUnmountAll();
     fsExit();
     srvExit();
+}
+
+static Handle g_notify;
+static bool g_stop;
+
+bool service_stopping(void)
+{
+    u32 id = 0;
+    if (!g_stop && g_notify && R_SUCCEEDED(svcWaitSynchronization(g_notify, 0)) && R_SUCCEEDED(srvReceiveNotification(&id)) && id == SRV_NOTIFY_TERMINATE)
+        g_stop = true;
+    return g_stop;
 }
 
 static int64_t now_ms(void) { return (int64_t)osGetTime() - UNIX_EPOCH_MS; }
@@ -124,7 +136,7 @@ static void draw_test_panel(const Overlay *ov)
 
 /* Draw on HOME: freeze the system, save what both screens show, draw, put the pixels back, thaw. HOME stays frozen
  * while this runs, so it is bounded: the test panel gives up after 30 seconds, the menu after 90 without a key. */
-static void run_overlay(bool forced, const DaemonConfig *cfg)
+static void run_overlay(bool forced, bool app_loaded, const DaemonConfig *cfg)
 {
     Overlay ov;
     int rc = overlay_open(&ov);
@@ -149,7 +161,7 @@ static void run_overlay(bool forced, const DaemonConfig *cfg)
             if (pressed & (KEY_BIT_Y | (1u << 1))) break; /* Y or B */
         }
     } else {
-        menu_session(&ov);
+        menu_session(&ov, app_loaded);
         log_line("menu closed");
     }
     for (int still = 0, i = 0; still < 6 && i < 200; i++) { /* keys still down would reach HOME the moment it wakes */
@@ -164,7 +176,7 @@ static void run_overlay(bool forced, const DaemonConfig *cfg)
 static Result open_app(LaunchMode mode, const DaemonConfig *cfg)
 {
     if (mode == LAUNCH_OVERLAY || mode == LAUNCH_PANEL) {
-        run_overlay(false, cfg);
+        run_overlay(false, false, cfg); /* it opens on Y only when no application is loaded */
         return 0;
     }
     Result rc = nsInit();
@@ -191,9 +203,8 @@ int main(void)
     if (daemon_alive()) return 0; /* another copy is already running */
     log_line("service started");
 
-    Handle notify = 0;
-    if (R_FAILED(srvEnableNotification(&notify))) notify = 0;
-    if (notify) srvSubscribe(SRV_NOTIFY_TERMINATE);
+    if (R_FAILED(srvEnableNotification(&g_notify))) g_notify = 0;
+    if (g_notify) srvSubscribe(SRV_NOTIFY_TERMINATE);
 
     DaemonConfig cfg;
     load_config(&cfg);
@@ -204,12 +215,13 @@ int main(void)
     int64_t next_hb = 0, next_cfg = now_ms() + CONFIG_EVERY_MS;
 
     for (;;) {
-        if (notify && R_SUCCEEDED(svcWaitSynchronization(notify, (s64)POLL_NS))) {
+        if (g_notify && R_SUCCEEDED(svcWaitSynchronization(g_notify, (s64)POLL_NS))) {
             u32 id = 0;
-            if (R_SUCCEEDED(srvReceiveNotification(&id)) && id == SRV_NOTIFY_TERMINATE) break;
-        } else if (!notify) {
+            if (R_SUCCEEDED(srvReceiveNotification(&id)) && id == SRV_NOTIFY_TERMINATE) g_stop = true;
+        } else if (!g_notify) {
             svcSleepThread((s64)POLL_NS);
         }
+        if (service_stopping()) break;
 
         int64_t now = now_ms();
         if (now >= next_hb) {
@@ -228,7 +240,7 @@ int main(void)
 #ifndef CTX_PROBE
         if (probe_chord(prev, held)) { /* L+R+Y: the overlay even when the memory rule says a game is loaded */
             log_line("chord: overlay forced, app_mem=%lu", (unsigned long)used);
-            run_overlay(true, &cfg);
+            run_overlay(true, !idle, &cfg);
         }
 #else
         if (probe_chord(prev, held) && idle) {

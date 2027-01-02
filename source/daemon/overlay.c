@@ -58,12 +58,23 @@ int overlay_open(Overlay *ov)
     return 0;
 }
 
-static void write_file(const char *path, const void *data, size_t n)
+/* The framebuffer is mapped through Luma's bit31 window, and a buffer in that window cannot go through an IPC call:
+ * the kernel dies trying to map it into the fs process (the first run crashed fs this way). Every byte goes through
+ * this chunk of ordinary memory. */
+#define CHUNK 8192
+static uint8_t g_chunk[CHUNK];
+
+static bool write_file(const char *path, const uint8_t *data, size_t n)
 {
     FILE *f = fopen(path, "wb");
-    if (!f) return;
-    fwrite(data, 1, n, f);
-    fclose(f);
+    if (!f) return false;
+    bool ok = true;
+    for (size_t off = 0; off < n && ok; off += CHUNK) {
+        size_t k = n - off < CHUNK ? n - off : CHUNK;
+        memcpy(g_chunk, data + off, k);
+        ok = fwrite(g_chunk, 1, k, f) == k;
+    }
+    return fclose(f) == 0 && ok;
 }
 
 void overlay_shot(const Overlay *ov, long long seconds)
@@ -75,7 +86,7 @@ void overlay_shot(const Overlay *ov, long long seconds)
              (unsigned long)ov->bottom_pa, (unsigned long)ov->bottom_fmt, (unsigned long)ov->bottom_stride, (unsigned long)ov->bottom_sel,
              (unsigned long)ov->top_pa, (unsigned long)ov->top_fmt, (unsigned long)ov->top_stride, (unsigned long)ov->top_sel);
     snprintf(p, sizeof p, "sdmc:/3ds/3dscontext/shot/%lld.txt", seconds);
-    write_file(p, info, strlen(info));
+    write_file(p, (const uint8_t *)info, strlen(info));
     snprintf(p, sizeof p, "sdmc:/3ds/3dscontext/shot/%lld-bottom.bin", seconds);
     write_file(p, ov->bottom.base, (size_t)ov->bottom.stride * 320);
     if (ov->have_top) {
@@ -87,11 +98,7 @@ void overlay_shot(const Overlay *ov, long long seconds)
 bool overlay_backup(Overlay *ov)
 {
     mkdir("sdmc:/3ds/3dscontext/shot", 0777);
-    FILE *f = fopen(RESTORE_PATH, "wb");
-    if (!f) return false;
-    size_t n = (size_t)ov->bottom.stride * 320;
-    bool ok = fwrite(ov->bottom.base, 1, n, f) == n;
-    ok = fclose(f) == 0 && ok;
+    bool ok = write_file(RESTORE_PATH, ov->bottom.base, (size_t)ov->bottom.stride * 320);
     ov->backed_up = ok;
     return ok;
 }
@@ -105,7 +112,11 @@ void overlay_close(Overlay *ov)
             fseek(f, 0, SEEK_END);
             bool whole = (size_t)ftell(f) == n; /* only a file that is exactly the screen goes back */
             fseek(f, 0, SEEK_SET);
-            if (whole) (void)!fread(ov->bottom.base, 1, n, f); /* straight into the framebuffer: no copy in our memory */
+            for (size_t off = 0; whole && off < n; off += CHUNK) { /* through the chunk, see write_file */
+                size_t k = n - off < CHUNK ? n - off : CHUNK;
+                if (fread(g_chunk, 1, k, f) != k) break;
+                memcpy(ov->bottom.base + off, g_chunk, k);
+            }
             fclose(f);
         }
         ov->backed_up = false;
