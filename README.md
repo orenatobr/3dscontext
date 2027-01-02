@@ -1,6 +1,6 @@
 # 3dscontext
 
-A context menu for the Nintendo 3DS HOME Menu on Luma3DS. A small service starts at boot and watches for **Y** on HOME. Y opens the 3dscontext app on the HOME layout, and Y on a title there opens a menu with two actions:
+A context menu for the Nintendo 3DS HOME Menu on Luma3DS. A small service starts at boot and watches for **Y** on HOME. Y freezes HOME and draws a menu over its own screen: a list of what HOME shows, and on a title:
 
 - **Uninstall**: removes the title the right way for what it is (game or app CIA, NDS forwarder, DSiWare). A forwarder can take the ROM it starts with it.
 - **Move to folder**: lists the folders you made in HOME and moves the title into one (or back to the top level).
@@ -9,7 +9,7 @@ A context menu for the Nintendo 3DS HOME Menu on Luma3DS. A small service starts
 
 Read this before expecting a finished HOME feature.
 
-- **The menu on HOME itself is being built.** 0.4.0 draws a test panel over HOME (see [docs/OVERLAY.md](docs/OVERLAY.md)); it proves the pieces and saves screenshots, but it does not know the icon under the cursor yet. Until it does, `launch = reboot` in `config.ini` gives the app instead: Y opens the 3dscontext app (the console restarts into it, about ten seconds) and you pick the title again inside it. No public API says which icon HOME's cursor is on. A diagnostic build to find it is in [docs/PROBE.md](docs/PROBE.md) ([issue 3](https://github.com/orenatobr/3dscontext/issues/3)). Until that is done the menu is "the app's menu", not "HOME's menu".
+- **The menu is drawn on HOME, but it starts from a list, not from the icon under the cursor.** Y on HOME freezes it and draws the menu over the bottom screen (see [docs/OVERLAY.md](docs/OVERLAY.md)): a list of what HOME shows, a folder at a time, then Move to folder and Uninstall. Finding the icon under the cursor is not done ([issue 3](https://github.com/orenatobr/3dscontext/issues/3)); the screenshots the service saves are for that. `launch = reboot` in `config.ini` gives the old app instead, `launch = panel` only a test panel. No public API says which icon HOME's cursor is on. A diagnostic build to find it is in [docs/PROBE.md](docs/PROBE.md) ([issue 3](https://github.com/orenatobr/3dscontext/issues/3)). Until that is done the menu is "the app's menu", not "HOME's menu".
 - **The console side is almost untested.** 0.3.0 crashed at the start of the service on the first run (fixed in 0.3.1 and 0.3.2). Nothing after the service start has been confirmed on a console: the pad read, the "no game loaded" rule, opening the app, uninstall per kind, the move and the restart. The host tests cover the editing logic only ([issue 5](https://github.com/orenatobr/3dscontext/issues/5)).
 - **The "no game loaded" rule is a guess.** It assumes HOME does not use the application memory region and that 4 MiB is a safe limit. The service logs the number it sees, and `app_mem_limit` in `config.ini` changes the limit.
 
@@ -34,7 +34,7 @@ So the menu is split in two:
 You need Luma3DS 12 or later with **Enable loading external FIRMs and modules** and **Enable game patching** on (Luma's boot menu, or `enable_external_firm_and_modules = 1` and `enable_game_patching = 1` in `sd:/luma/config.ini`), and the release files.
 
 1. Install the CIA for your console's region with FBI (`3dscontext-EUR.cia`, `-USA`, `-JPN`, `-CHN`, `-KOR` or `-TWN`). The exheader can name only one HOME save, which is why there is one CIA per region. A wrong region shows an error that says which one to install.
-2. Copy `0004013000F7E502.cxi` to `sd:/luma/sysmodules/`.
+2. Copy the service for your region, `0004013000F7E502-<REGION>.cxi` (EUR, USA, JPN, CHN, KOR or TWN), to `sd:/luma/sysmodules/` **renamed to `0004013000F7E502.cxi`**, the name Luma loads. The exheader names the HOME Menu's own saves, which differ per region.
 3. Open 3dscontext once. It starts the service, and the top screen says **Background service: started** (or **running**).
 4. Press **HOME** to leave, then **Y** on the HOME screen with no game suspended. The app opens.
 
@@ -86,8 +86,10 @@ To undo a move by hand, copy the two files of a backup folder over the live ones
 `sd:/3ds/3dscontext/config.ini` (read by the service every 30 seconds, optional):
 
 ```ini
-; overlay = a menu drawn on HOME itself (0.4.0: a test panel for now). reboot = the app opens after a restart of the console (slow, certain). ns = over HOME (instant; falls back to reboot if refused).
+; overlay = the menu drawn on HOME itself. panel = only a test panel over HOME. reboot = the app opens after a restart of the console (slow, certain). ns = over HOME (instant; falls back to reboot if refused).
 launch = overlay
+; Save both screens to sd:/3ds/3dscontext/shot/ each time the menu opens (for finding the cursor).
+shots = 1
 ; Bytes of application memory below which "no game is loaded". The service logs the number it sees when you press Y.
 app_mem_limit = 4194304
 ```
@@ -120,7 +122,7 @@ That produces `3dscontext.3dsx`, `3dscontext.elf`, `3dscontextd.elf` and `3dscon
 
 ```sh
 ./scripts/build-cia.sh        # out/3dscontext-<region>.cia for every region (or name some: EUR USA)
-./scripts/build-daemon.sh     # out/0004013000F7E502.cxi (and the diagnostic -probe.cxi when `make -f Makefile.daemon probe` was run)
+./scripts/build-daemon.sh     # out/0004013000F7E502-<REGION>.cxi, one per region (and the diagnostic -probe.cxi when `make -f Makefile.daemon probe` was run)
 ```
 
 `bannertool` has no macOS binary. Build it from source, and replace `u8 pad[padLength] = {0};` in `source/3ds/lz11.cpp` with a `memset` (a variable length array cannot take an initializer).

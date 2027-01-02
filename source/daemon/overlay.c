@@ -1,5 +1,7 @@
 #include "overlay.h"
 
+#include "../core/trigger.h"
+
 #include <3ds.h>
 #include <stdio.h>
 #include <string.h>
@@ -20,6 +22,8 @@
 static const uint32_t GPU_BUSY[4] = {0x1040001C, 0x1040002C, 0x10400C18, 0x104018F0}; /* memory fills, transfer, command list: bit 0 = running */
 
 #define FREEZE_ALL 0x10000, 2 | 1 /* KernelSetState: toggles the freeze of applets, applications and the GPU service */
+
+uint32_t overlay_pad(void) { return pad_from_io(*(volatile uint32_t *)0x1EC46000); }
 
 static uint32_t reg(uint32_t pa) { return *PA_PTR(pa); }
 

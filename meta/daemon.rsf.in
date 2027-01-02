@@ -1,4 +1,4 @@
-# 3dscontext service: a system process Luma3DS loads from sdmc:/luma/sysmodules/0004013000F7E502.cxi
+# 3dscontext service for the HOME Menu of region @REGION@: a system process Luma3DS loads from sdmc:/luma/sysmodules/0004013000F7E502.cxi
 # (Plug-n-play, https://github.com/zaksabeast/3ds-Plug-n-play, uses the same layout). Not a CIA.
 BasicInfo:
   Title                   : "3dscontextd"
@@ -39,6 +39,12 @@ AccessControlInfo:
 
   MemoryType                    : System
   HandleTableSize               : 0x200
+
+  # HOME Menu (@REGION@): SaveData.dat, Cache.dat and CacheD.dat live in SD extdata @EXT@ (declared as the
+  # process's own ExtData so it can be written); Launcher.dat is system save @SYS@. Same as the app.
+  UseExtSaveData                : true
+  ExtSaveDataId                 : @EXT@
+  SystemSaveDataId1             : @SYS@
 
   SystemCallAccess:
     ControlMemory: 0x01
@@ -98,16 +104,39 @@ AccessControlInfo:
 
   ServiceAccessControl:
     - fs:USER
-    - ns:s # start the app
+    - ns:s # start the app, and reboot into it
+    - am:net # titles: list and delete
+    - cfg:u # the region
+    - ptm:sysm # restart the console after a move
 
   FileSystemAccess:
     - CategorySystemApplication
+    - CategoryHardwareCheck
+    - CategoryFileSystemTool
+    - TwlCardBackup
+    - TwlNandData
+    - Boss
     - DirectSdmc
+    - Core
+    - CtrNandRo
+    - CtrNandRw
+    - CtrNandRoWrite
+    - CategorySystemSettings
+    - CardBoard
+    - ExportImportIvs
     - DirectSdmcWrite
+    - SwitchCleanup
+    - SaveDataMove
+    - Shop
+    - Shell
+    - CategoryHomeMenu
 
 SystemControlInfo:
   SaveDataSize: 0KB
   RemasterVersion: 0
-  StackSize: 0x10000
+  StackSize: 0x20000
   Dependency:
     ns: 0x0004013000008002
+    am: 0x0004013000001502
+    cfg: 0x0004013000001702
+    ptm: 0x0004013000002202

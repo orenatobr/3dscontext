@@ -20,6 +20,7 @@
 #include "../core/title.h"
 #include "../core/trigger.h"
 #include "../sysmod.h"
+#include "menu.h"
 #include "overlay.h"
 #ifdef CTX_PROBE
 #include "probe.h"
@@ -107,55 +108,63 @@ static void write_heartbeat(void)
     fclose(f);
 }
 
-/* The menu, drawn on HOME. This first version only proves the pieces on a console: freeze the system, save what
- * both screens show, draw a panel over the bottom screen, wait for B or Y, put the pixels back, thaw. */
-static void run_overlay(bool forced)
+/* The test panel: proves the drawing on a console, does nothing else. */
+static void draw_test_panel(const Overlay *ov)
+{
+    enum { X = 40, Y = 70, W = 240, H = 100 };
+    char line[48];
+    fb_fill(&ov->bottom, X, Y, W, H, 0x1B2336);
+    fb_frame(&ov->bottom, X, Y, W, H, 0x22C55E);
+    fb_text(&ov->bottom, X + 12, Y + 10, "3dscontext overlay test", 0xF8FAFC);
+    fb_text(&ov->bottom, X + 12, Y + 26, "HOME is paused. All fine.", 0x94A3B8);
+    snprintf(line, sizeof line, "bottom fmt %lu stride %lu", (unsigned long)(ov->bottom_fmt & 7), (unsigned long)ov->bottom_stride);
+    fb_text(&ov->bottom, X + 12, Y + 46, line, 0x94A3B8);
+    fb_text(&ov->bottom, X + 12, Y + 74, "B or Y: close", 0x22C55E);
+}
+
+/* Draw on HOME: freeze the system, save what both screens show, draw, put the pixels back, thaw. HOME stays frozen
+ * while this runs, so it is bounded: the test panel gives up after 30 seconds, the menu after 90 without a key. */
+static void run_overlay(bool forced, const DaemonConfig *cfg)
 {
     Overlay ov;
     int rc = overlay_open(&ov);
-    log_line("overlay open rc=%d forced=%d bottom pa=%08lX fmt=%08lX stride=%lu sel=%lu | top pa=%08lX fmt=%08lX stride=%lu sel=%lu", rc, forced,
-             (unsigned long)ov.bottom_pa, (unsigned long)ov.bottom_fmt, (unsigned long)ov.bottom_stride, (unsigned long)ov.bottom_sel,
-             (unsigned long)ov.top_pa, (unsigned long)ov.top_fmt, (unsigned long)ov.top_stride, (unsigned long)ov.top_sel);
+    log_line("overlay open rc=%d forced=%d mode=%s bottom pa=%08lX fmt=%08lX stride=%lu sel=%lu | top pa=%08lX fmt=%08lX stride=%lu sel=%lu", rc, forced,
+             cfg->launch == LAUNCH_PANEL ? "panel" : "menu", (unsigned long)ov.bottom_pa, (unsigned long)ov.bottom_fmt, (unsigned long)ov.bottom_stride,
+             (unsigned long)ov.bottom_sel, (unsigned long)ov.top_pa, (unsigned long)ov.top_fmt, (unsigned long)ov.top_stride, (unsigned long)ov.top_sel);
     if (rc) return;
-    overlay_shot(&ov, now_ms() / 1000);
-    log_line("overlay screenshot saved");
-
-    enum { X = 40, Y = 70, W = 240, H = 100 };
-    if (overlay_backup(&ov)) {
-        char line[48];
-        fb_fill(&ov.bottom, X, Y, W, H, 0x1B2336);
-        fb_frame(&ov.bottom, X, Y, W, H, 0x22C55E);
-        fb_text(&ov.bottom, X + 12, Y + 10, "3dscontext overlay test", 0xF8FAFC);
-        fb_text(&ov.bottom, X + 12, Y + 26, "HOME is paused. All fine.", 0x94A3B8);
-        snprintf(line, sizeof line, "bottom fmt %lu stride %lu", (unsigned long)(ov.bottom_fmt & 7), (unsigned long)ov.bottom_stride);
-        fb_text(&ov.bottom, X + 12, Y + 46, line, 0x94A3B8);
-        fb_text(&ov.bottom, X + 12, Y + 74, "B or Y: close", 0x22C55E);
-        log_line("overlay panel drawn");
-    } else {
-        log_line("overlay: could not save the screen, nothing drawn");
+    if (cfg->shots) {
+        overlay_shot(&ov, now_ms() / 1000);
+        log_line("overlay screenshot saved");
     }
-
-    uint32_t prev = pad_from_io(*(volatile uint32_t *)PAD_REGISTER);
-    for (int i = 0; i < 30 * 60; i++) { /* at most 30 seconds, never forever: HOME stays frozen until this returns */
-        svcSleepThread(16 * 1000 * 1000LL);
-        uint32_t held = pad_from_io(*(volatile uint32_t *)PAD_REGISTER);
-        uint32_t pressed = held & ~prev;
-        prev = held;
-        if (pressed & (KEY_BIT_Y | (1u << 1))) break; /* Y or B */
+    if (!overlay_backup(&ov)) {
+        log_line("overlay: could not save the screen, nothing drawn");
+    } else if (cfg->launch == LAUNCH_PANEL) {
+        draw_test_panel(&ov);
+        log_line("overlay panel drawn");
+        uint32_t prev = overlay_pad();
+        for (int i = 0; i < 30 * 60; i++) {
+            svcSleepThread(16 * 1000 * 1000LL);
+            uint32_t held = overlay_pad(), pressed = held & ~prev;
+            prev = held;
+            if (pressed & (KEY_BIT_Y | (1u << 1))) break; /* Y or B */
+        }
+    } else {
+        menu_session(&ov);
+        log_line("menu closed");
     }
     for (int still = 0, i = 0; still < 6 && i < 200; i++) { /* keys still down would reach HOME the moment it wakes */
         svcSleepThread(10 * 1000 * 1000LL);
-        still = pad_from_io(*(volatile uint32_t *)PAD_REGISTER) == 0 ? still + 1 : 0;
+        still = overlay_pad() == 0 ? still + 1 : 0;
     }
     overlay_close(&ov);
     log_line("overlay closed");
 }
 
 /* Open the app: over HOME when configured, else (or when the system refuses) by rebooting into it. */
-static Result open_app(LaunchMode mode)
+static Result open_app(LaunchMode mode, const DaemonConfig *cfg)
 {
-    if (mode == LAUNCH_OVERLAY) {
-        run_overlay(false);
+    if (mode == LAUNCH_OVERLAY || mode == LAUNCH_PANEL) {
+        run_overlay(false, cfg);
         return 0;
     }
     Result rc = nsInit();
@@ -219,7 +228,7 @@ int main(void)
 #ifndef CTX_PROBE
         if (probe_chord(prev, held)) { /* L+R+Y: the overlay even when the memory rule says a game is loaded */
             log_line("chord: overlay forced, app_mem=%lu", (unsigned long)used);
-            run_overlay(true);
+            run_overlay(true, &cfg);
         }
 #else
         if (probe_chord(prev, held) && idle) {
@@ -232,7 +241,7 @@ int main(void)
         prev = held;
         if (trigger_step(&trig, held, idle, now)) {
             log_line("opening the app");
-            open_app(cfg.launch);
+            open_app(cfg.launch, &cfg);
         }
     }
     log_line("service stopped");

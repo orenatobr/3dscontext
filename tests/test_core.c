@@ -532,7 +532,11 @@ static void test_config(void)
     config_parse(&c, NULL);
     CHECK(c.launch == LAUNCH_OVERLAY && c.app_mem_limit == DEFAULT_APP_MEM_LIMIT);
     config_parse(&c, "launch = overlay\n");
-    CHECK(c.launch == LAUNCH_OVERLAY);
+    CHECK(c.launch == LAUNCH_OVERLAY && c.shots);
+    config_parse(&c, "launch = panel\nshots = 0\n");
+    CHECK(c.launch == LAUNCH_PANEL && !c.shots);
+    config_parse(&c, "shots = maybe\n");
+    CHECK(c.shots);
     config_parse(&c, "# comment\nlaunch = ns\napp_mem_limit = 0x200000\n");
     CHECK(c.launch == LAUNCH_NS && c.app_mem_limit == 0x200000);
     config_parse(&c, "launch=reboot\r\napp_mem_limit=1048576\r\n");
@@ -806,6 +810,8 @@ static void test_ovmenu_uninstall(void)
     ovmenu_message(&m, "Moved it. HOME has to restart.", true);
     CHECK(om_press(&m, OMK_A).kind == OMA_RESTART);
     ovmenu_message(&m, "Moved it. HOME has to restart.", true);
+    CHECK(om_press(&m, OMK_B).kind == OMA_RESTART && m.screen == OMS_MESSAGE); /* no "later": both keys restart */
+    ovmenu_message(&m, "Done.", false);
     CHECK(om_press(&m, OMK_B).kind == OMA_NONE && m.screen == OMS_LIST);
 }
 
