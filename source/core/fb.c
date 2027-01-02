@@ -14,6 +14,16 @@ bool fb_open(Fb *fb, uint8_t *base, uint32_t fmt_reg, uint32_t stride, int w, in
     return true;
 }
 
+bool fb_range_ok(uint32_t pa, uint32_t stride, int cols)
+{
+    if (cols <= 0 || cols > 400 || stride == 0 || stride > 1024) return false; /* 240 pixels of 4 bytes is 960 */
+    uint32_t bytes = stride * (uint32_t)cols; /* at most 1024 * 400: no overflow */
+    struct { uint32_t lo, hi; } const area[2] = {{0x18000000u, 0x18600000u}, {0x20000000u, 0x30000000u}};
+    for (int i = 0; i < 2; i++)
+        if (pa >= area[i].lo && pa <= area[i].hi && bytes <= area[i].hi - pa) return true;
+    return false;
+}
+
 static uint8_t *at(const Fb *fb, int x, int y) { return fb->base + (size_t)x * fb->stride + (size_t)(fb->h - 1 - y) * fb->bpp; }
 static bool inside(const Fb *fb, int x, int y) { return x >= 0 && y >= 0 && x < fb->w && y < fb->h; }
 
