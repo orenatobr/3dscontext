@@ -38,6 +38,6 @@ Do not open Rosalina's own menu (L + Down + Select) while the overlay is up: bot
 ## What is left
 
 1. **Which icon is under the cursor.** The screenshots show how HOME draws its grid and cursor. With them the cell can be found from the pixels, and the title from the layout, or from HOME's memory (`docs/PROBE.md`). Both are checked offline, against real screenshots, before they are trusted.
-2. **Draw the real menu** at the icon: Uninstall and Move to folder, the list of folders, the confirmations.
+2. **Draw the real menu.** The screens and their keys are done and tested: `source/core/ovmenu.c` (list of what HOME shows, the menu of a title, the folder to move to, the uninstall confirmation, messages), drawn with `fb`. What is left is the glue in the service: read the HOME layout and the names, feed the keys, run the actions it asks for, and draw the result. The menu starts as a list of HOME's titles, so it works before the cursor is found; the cursor only preselects the title and later anchors the popup at the icon.
 3. **Do the actions from the service**: the same code the app uses for AM and for the HOME layout. The service's exheader needs `am:net` and the HOME extdata and system save, which differ per region.
 4. **Fail closed.** Everything above depends on HOME's version. If it does not match, the service falls back to the app (`launch = reboot`).
