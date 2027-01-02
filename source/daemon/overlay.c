@@ -21,9 +21,6 @@ static const uint32_t GPU_BUSY[4] = {0x1040001C, 0x1040002C, 0x10400C18, 0x10401
 
 #define FREEZE_ALL 0x10000, 2 | 1 /* KernelSetState: toggles the freeze of applets, applications and the GPU service */
 
-static uint8_t g_saved[240 * 140 * 4];
-static uint8_t *g_saved_ptr;
-
 static uint32_t reg(uint32_t pa) { return *PA_PTR(pa); }
 
 int overlay_open(Overlay *ov)
@@ -81,23 +78,29 @@ void overlay_shot(const Overlay *ov, long long seconds)
     }
 }
 
-bool overlay_claim(Overlay *ov, int x, int y, int w, int h)
+bool overlay_backup(Overlay *ov)
 {
-    if (g_saved_ptr || fb_rect_bytes(&ov->bottom, w, h) > sizeof g_saved) return false;
-    fb_save(&ov->bottom, x, y, w, h, g_saved);
-    g_saved_ptr = g_saved;
-    ov->rx = x;
-    ov->ry = y;
-    ov->rw = w;
-    ov->rh = h;
-    return true;
+    mkdir("sdmc:/3ds/3dscontext/shot", 0777);
+    FILE *f = fopen(RESTORE_PATH, "wb");
+    if (!f) return false;
+    size_t n = (size_t)ov->bottom.stride * 320;
+    bool ok = fwrite(ov->bottom.base, 1, n, f) == n;
+    ok = fclose(f) == 0 && ok;
+    ov->backed_up = ok;
+    return ok;
 }
 
 void overlay_close(Overlay *ov)
 {
-    if (g_saved_ptr) {
-        fb_load(&ov->bottom, ov->rx, ov->ry, ov->rw, ov->rh, g_saved);
-        g_saved_ptr = NULL;
+    if (ov->backed_up) {
+        FILE *f = fopen(RESTORE_PATH, "rb");
+        if (f) {
+            size_t n = (size_t)ov->bottom.stride * 320;
+            size_t got = fread(ov->bottom.base, 1, n, f); /* straight into the framebuffer: no copy in our memory */
+            fclose(f);
+            (void)got;
+        }
+        ov->backed_up = false;
     }
     if (ov->frozen) {
         svcKernelSetState(FREEZE_ALL);

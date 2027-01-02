@@ -121,7 +121,7 @@ static void run_overlay(bool forced)
     log_line("overlay screenshot saved");
 
     enum { X = 40, Y = 70, W = 240, H = 100 };
-    if (overlay_claim(&ov, X, Y, W, H)) {
+    if (overlay_backup(&ov)) {
         char line[48];
         fb_fill(&ov.bottom, X, Y, W, H, 0x1B2336);
         fb_frame(&ov.bottom, X, Y, W, H, 0x22C55E);
@@ -131,6 +131,8 @@ static void run_overlay(bool forced)
         fb_text(&ov.bottom, X + 12, Y + 46, line, 0x94A3B8);
         fb_text(&ov.bottom, X + 12, Y + 74, "B or Y: close", 0x22C55E);
         log_line("overlay panel drawn");
+    } else {
+        log_line("overlay: could not save the screen, nothing drawn");
     }
 
     uint32_t prev = pad_from_io(*(volatile uint32_t *)PAD_REGISTER);
