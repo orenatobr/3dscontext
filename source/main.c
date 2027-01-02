@@ -18,7 +18,6 @@
 #include "core/title.h"
 #include "fsio.h"
 #include "region.h"
-#include "sysmod.h"
 #include "ui.h"
 
 #ifndef CTX_VERSION
@@ -87,8 +86,6 @@ typedef struct {
     UnPlan plan;
     bool opt_ticket, opt_rom;
 
-    DaemonState daemon;
-    uint32_t daemon_rc;
     u64 reboot_at;
     u32 reboot_rc;
 } App;
@@ -258,9 +255,6 @@ static void load_all(App *a)
     free(cache);
 
     a->have_inst = R_SUCCEEDED(amio_init()) && amio_list(&a->inst);
-    uint32_t rc2 = 0;
-    a->daemon = daemon_start(&rc2);
-    a->daemon_rc = rc2;
 
     for (int v = 0; v < VISIBLE; v++) a->icons[v] = ui_icon_new();
     a->big = ui_icon_new();
@@ -632,17 +626,6 @@ static void draw_grid(App *a)
     }
 }
 
-static const char *daemon_text(const App *a)
-{
-    switch (a->daemon) {
-    case DAEMON_RUNNING: return "Background service: running";
-    case DAEMON_LAUNCHED: return "Background service: started";
-    case DAEMON_NOT_INSTALLED: return "Background service: not installed";
-    case DAEMON_FAILED: return "Background service: could not start";
-    }
-    return "";
-}
-
 static void draw_details(const App *a)
 {
     ui_header("3dscontext", "v" CTX_VERSION);
@@ -668,7 +651,6 @@ static void draw_details(const App *a)
         snprintf(line, sizeof line, "In: %s", a->level < 0 ? "top level" : folder_name(a, a->level));
         ui_text(148, 140, 0.4f, COL_FG_MUTED, line, 240);
     }
-    ui_text(20, 176, 0.42f, a->daemon == DAEMON_FAILED || a->daemon == DAEMON_NOT_INSTALLED ? COL_WARN : COL_FG_MUTED, daemon_text(a), 360);
     ui_text(20, 196, 0.42f, COL_FG_MUTED, "Y: menu for the selected title   A: open folder", 360);
     ui_text(20, 214, 0.42f, COL_FG_MUTED, a->level < 0 ? "B / START: exit" : "B: back to the top level   START: exit", 360);
 }

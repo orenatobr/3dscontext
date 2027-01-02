@@ -66,7 +66,7 @@ A title going to the top level takes the first free cell from 0, never the cell 
 | `0x0004000E` | update | removed with its game (same low word) |
 | `0x0004008C` | add-on content | removed with its game (same unique id, the low word without its last byte) |
 
-The project's own ids are `0x000400000F7E5100` (the app) and `0x0004013000F7E502` (the service). Neither appears in the layout of the console the tests were taken from.
+The app's own id is `0x000400000F7E5100`. It does not appear in the layout of the console the tests were taken from.
 
 ## NDS forwarders
 
@@ -74,4 +74,4 @@ An ntr-forwarder style CIA has product code `CTR-H-…` and one RomFS file, `/pa
 
 ## Exheader rights
 
-`meta/app.rsf.in` is filled in per region by `scripts/build-cia.sh`. It declares the region's extdata as the app's own extdata so it can be written, the region's system save, and the file system access bits of the HOME Menu and system tools. It lists `am:net` (titles), `ns:s` (start the service), `ptm:sysm` (restart) and `hid:USER`. `meta/daemon.rsf.in` is filled in per region by `scripts/build-daemon.sh`. It gives the service the same HOME saves and file system bits as the app, plus `fs:USER`, `ns:s` (start the app), `am:net` (titles), `cfg:u` (the region) and `ptm:sysm` (restart), and maps the I/O range `0x1EC00000-0x1ECFFFFF` so it can read the pad register `0x1EC46000` directly, as Plug-n-play does (no `hid` service).
+`meta/app.rsf.in` is filled in per region by `scripts/build-cia.sh`. It declares the region's extdata as the app's own extdata so it can be written, the region's system save, and the file system access bits of the HOME Menu and system tools. It lists `am:net` (titles), `ptm:sysm` (restart) and `hid:USER`.

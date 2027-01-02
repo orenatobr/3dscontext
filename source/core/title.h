@@ -9,9 +9,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/** Title ids of this project: the app (a CIA) and the background service (a Luma system module). */
+/** Title id of this app (a CIA). */
 #define CTX_APP_TID 0x000400000F7E5100ULL
-#define CTX_DAEMON_TID 0x0004013000F7E502ULL
 
 /** Values of FS_MediaType. */
 #define MEDIA_NAND 0
