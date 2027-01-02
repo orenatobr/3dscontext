@@ -43,9 +43,11 @@ int overlay_open(Overlay *ov)
     ov->top_stride = reg(GPU_TOP_STRIDE);
     ov->top_sel = reg(GPU_TOP_SEL);
     ov->top_pa = reg((ov->top_sel & 1) ? GPU_TOP_ADDR_2 : GPU_TOP_ADDR_1);
-    bool ok = fb_open(&ov->bottom, (uint8_t *)PA_PTR(ov->bottom_pa), ov->bottom_fmt, ov->bottom_stride, 320, 240);
-    ov->have_top = fb_open(&ov->top, (uint8_t *)PA_PTR(ov->top_pa), ov->top_fmt, ov->top_stride, 400, 240);
-    if (!ok || ov->bottom_pa < 0x18000000u) { /* nothing sane to draw on */
+    bool ok = fb_range_ok(ov->bottom_pa, ov->bottom_stride, 320) &&
+              fb_open(&ov->bottom, (uint8_t *)PA_PTR(ov->bottom_pa), ov->bottom_fmt, ov->bottom_stride, 320, 240);
+    ov->have_top = fb_range_ok(ov->top_pa, ov->top_stride, 400) &&
+                   fb_open(&ov->top, (uint8_t *)PA_PTR(ov->top_pa), ov->top_fmt, ov->top_stride, 400, 240);
+    if (!ok) { /* the registers hold nothing a framebuffer can be: draw on nothing */
         overlay_close(ov);
         return -1;
     }
@@ -96,9 +98,11 @@ void overlay_close(Overlay *ov)
         FILE *f = fopen(RESTORE_PATH, "rb");
         if (f) {
             size_t n = (size_t)ov->bottom.stride * 320;
-            size_t got = fread(ov->bottom.base, 1, n, f); /* straight into the framebuffer: no copy in our memory */
+            fseek(f, 0, SEEK_END);
+            bool whole = (size_t)ftell(f) == n; /* only a file that is exactly the screen goes back */
+            fseek(f, 0, SEEK_SET);
+            if (whole) (void)!fread(ov->bottom.base, 1, n, f); /* straight into the framebuffer: no copy in our memory */
             fclose(f);
-            (void)got;
         }
         ov->backed_up = false;
     }

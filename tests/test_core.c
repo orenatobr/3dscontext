@@ -628,6 +628,16 @@ static void test_fb(void)
         }
     }
 
+    /* the range a GPU register may point a read or a write at */
+    CHECK(fb_range_ok(0x1848F000u, 480, 320) && fb_range_ok(0x18000000u, 960, 400) && fb_range_ok(0x20000000u, 480, 320));
+    CHECK(fb_range_ok(0x2FFFF000u, 480, 320) == false);              /* runs past the end of FCRAM */
+    CHECK(fb_range_ok(0x185FF000u, 480, 320) == false);              /* runs past the end of VRAM */
+    CHECK(fb_range_ok(0x1000u, 480, 320) == false && fb_range_ok(0, 480, 320) == false && fb_range_ok(0x50000000u, 480, 320) == false);
+    CHECK(fb_range_ok(0x18000000u, 0, 320) == false && fb_range_ok(0x18000000u, 4096, 320) == false && fb_range_ok(0x18000000u, 0xFFFFFFFFu, 320) == false);
+    CHECK(fb_range_ok(0x18000000u, 480, 0) == false && fb_range_ok(0x18000000u, 480, -3) == false && fb_range_ok(0x18000000u, 480, 100000) == false);
+    CHECK(fb_range_ok(0xFFFFFFF0u, 480, 320) == false && fb_range_ok(0x30000000u, 480, 320) == false); /* at the edge, and wrapping around */
+    CHECK(fb_range_ok(0x18600000u - 480 * 320, 480, 320) && !fb_range_ok(0x18600000u - 480 * 320 + 1, 480, 320)); /* exactly to the end */
+
     /* text: a glyph lands in its cell and the return value is where the next one starts */
     CHECK(fb_open(&fb, mem, 2, 480, 320, 240));
     memset(mem, 0, sizeof mem);

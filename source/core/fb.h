@@ -22,6 +22,12 @@ typedef struct {
  *  @return false when the format is unknown or the stride too small for @p h pixels. */
 bool fb_open(Fb *fb, uint8_t *base, uint32_t fmt_reg, uint32_t stride, int w, int h);
 
+/** True when @p cols columns of @p stride bytes starting at physical address @p pa lie entirely inside VRAM
+ *  (0x18000000..0x18600000) or FCRAM (0x20000000..0x30000000), and the stride is one a screen can have.
+ *  The GPU registers are read from a running console: this is what keeps a bad value from sending a read or a
+ *  write across unrelated memory. */
+bool fb_range_ok(uint32_t pa, uint32_t stride, int cols);
+
 /** Colors are 0xRRGGBB. Everything is clipped to the screen. */
 void fb_pixel(const Fb *fb, int x, int y, uint32_t rgb);
 uint32_t fb_read(const Fb *fb, int x, int y); /* 0 when off screen; low bits lost in 16 bit formats */
